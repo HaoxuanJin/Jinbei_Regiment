@@ -1,0 +1,548 @@
+class_name Piece
+extends Node3D
+## 微缩棋子：圆形底座（阵营色）+ 程序化图元拼装 + 番号小旗 + 悬浮信息牌。
+
+const PLAYER_BASE: Color = Color(0.17, 0.25, 0.40)
+const ENEMY_BASE: Color = Color(0.46, 0.13, 0.10)
+const NEUTRAL_BASE: Color = Color(0.45, 0.38, 0.26)
+const PLAYER_CLOTH: Color = Color(0.40, 0.45, 0.47)
+const ENEMY_CLOTH: Color = Color(0.56, 0.50, 0.30)
+const SKIN: Color = Color(0.80, 0.62, 0.45)
+const WOOD: Color = Color(0.45, 0.30, 0.16)
+const STEEL: Color = Color(0.22, 0.22, 0.22)
+const OLIVE: Color = Color(0.36, 0.38, 0.24)
+
+var unit_id: StringName = &""
+var faction: StringName = &"player"
+var kind: String = "infantry"
+var cargo: String = ""
+var is_asset: bool = false
+var hex: Vector2i = Vector2i.ZERO
+var full_name: String = ""
+var short_name: String = ""
+var start_strength: int = 1
+
+var _body: MeshInstance3D
+var _mat: StandardMaterial3D
+var _info: Label3D
+var _status: Label3D
+var _sel: MeshInstance3D
+var _bar_fill: MeshInstance3D
+var _bar_root: Node3D
+var _flag_root: Node3D
+var _smoke: CPUParticles3D
+var _flash_t: float = 0.0
+var _sel_t: float = 0.0
+var selected: bool = false
+var destroyed: bool = false
+
+
+func setup(p_id: StringName, p_faction: StringName, p_kind: String, p_name: String, p_short: String, p_cargo: String = "", p_asset: bool = false) -> void:
+	unit_id = p_id
+	faction = p_faction
+	kind = p_kind
+	full_name = p_name
+	short_name = p_short
+	cargo = p_cargo
+	is_asset = p_asset
+	name = "Piece_%s" % String(p_id)
+	_build()
+
+
+func _build() -> void:
+	var kit: MeshKit = MeshKit.new()
+	var base_col: Color = NEUTRAL_BASE
+	if not is_asset:
+		base_col = PLAYER_BASE if faction == &"player" else ENEMY_BASE
+	var base_r: float = 0.42 if not is_asset else 0.3
+	if kind == "blockhouse":
+		base_r = 0.5
+	# 底座：两层倒角圆盘
+	kit.add_prism(Vector3.ZERO, base_r, 0.045, 20, base_col, base_col.darkened(0.25))
+	kit.add_prism(Vector3(0, 0.045, 0), base_r - 0.035, 0.018, 20, base_col.lightened(0.08), base_col.darkened(0.1))
+	var cloth: Color = PLAYER_CLOTH if faction == &"player" else ENEMY_CLOTH
+	var y0: float = 0.063
+	match kind:
+		"infantry":
+			_soldier(kit, Vector3(-0.13, y0, 0.08), cloth, "rifle", 0.2)
+			_soldier(kit, Vector3(0.14, y0, 0.1), cloth, "rifle", -0.3)
+			_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "rifle", 0.0)
+		"sword":
+			_soldier(kit, Vector3(-0.14, y0, 0.08), cloth, "sword", 0.3)
+			_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "sword", -0.3)
+			_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "sword", 0.0)
+		"mg":
+			_maxim(kit, Vector3(0.0, y0, -0.08))
+			_soldier(kit, Vector3(-0.18, y0, 0.1), cloth, "kneel", 0.3)
+			_soldier(kit, Vector3(0.17, y0, 0.12), cloth, "rifle", -0.2)
+		"jp_infantry":
+			_soldier(kit, Vector3(-0.14, y0, 0.06), cloth, "rifle", 0.2)
+			_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "rifle", -0.2)
+			_soldier(kit, Vector3(0.02, y0, -0.15), cloth, "discharger", 0.0)
+		"jp_motor_infantry":
+			_mini_truck(kit, Vector3(0.0, y0, 0.12), 0.62)
+			_soldier(kit, Vector3(-0.16, y0, -0.18), cloth, "rifle", 0.2)
+			_soldier(kit, Vector3(0.14, y0, -0.2), cloth, "rifle", -0.2)
+		"truck":
+			_truck(kit, Vector3(0, y0, 0), cargo)
+		"motorcycle":
+			_sidecar(kit, Vector3(0, y0, 0), cloth)
+		"blockhouse":
+			_blockhouse(kit, Vector3(0, y0, 0))
+		"gun":
+			_type92(kit, Vector3(0, y0, 0))
+		"crate":
+			kit.add_box(Vector3(-0.07, y0 + 0.07, 0.02), Vector3(0.22, 0.14, 0.16), Color(0.5, 0.38, 0.2), 0.2)
+			kit.add_box(Vector3(0.1, y0 + 0.06, -0.06), Vector3(0.18, 0.12, 0.14), Color(0.46, 0.35, 0.18), -0.3)
+			kit.add_box(Vector3(-0.02, y0 + 0.19, 0.0), Vector3(0.18, 0.1, 0.13), Color(0.40, 0.42, 0.28), 0.5)
+		"book":
+			kit.add_box(Vector3(0, y0 + 0.03, 0), Vector3(0.2, 0.05, 0.26), Color(0.22, 0.18, 0.14), 0.3, Color(0.7, 0.12, 0.1))
+		"map":
+			kit.add_box(Vector3(0, y0 + 0.012, 0), Vector3(0.26, 0.02, 0.2), Color(0.85, 0.80, 0.62), -0.2)
+			kit.add_cylinder(Vector3(-0.12, y0 + 0.03, -0.1), Vector3(0.12, y0 + 0.03, -0.1), 0.025, 6, Color(0.85, 0.80, 0.62))
+		"medkit":
+			kit.add_box(Vector3(0, y0 + 0.07, 0), Vector3(0.22, 0.14, 0.16), Color(0.92, 0.90, 0.84), 0.2)
+			kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.12, 0.006, 0.035), Color(0.8, 0.1, 0.1), 0.2)
+			kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.035, 0.006, 0.12), Color(0.8, 0.1, 0.1), 0.2)
+		_:
+			kit.add_box(Vector3(0, y0 + 0.06, 0), Vector3(0.16, 0.12, 0.16), WOOD)
+	_body = MeshInstance3D.new()
+	_body.mesh = kit.commit()
+	_mat = MeshKit.vertex_material(0.62)
+	_mat.albedo_color = Color.WHITE
+	_body.material_override = _mat
+	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(_body)
+	# 选中环
+	_sel = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = base_r + 0.02
+	tm.outer_radius = base_r + 0.07
+	tm.rings = 24
+	tm.ring_segments = 6
+	_sel.mesh = tm
+	_sel.material_override = MeshKit.emissive_material(Color(0.45, 0.95, 1.0), 3.0)
+	_sel.position = Vector3(0, 0.03, 0)
+	_sel.visible = false
+	add_child(_sel)
+	if is_asset:
+		_build_info(0.45)
+		return
+	_build_flag(base_r)
+	_build_bar(base_r)
+	_build_info(1.15 if kind == "blockhouse" else 0.78)
+	# 拾取体
+	var body: StaticBody3D = StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	body.set_meta("unit_id", unit_id)
+	var cs: CollisionShape3D = CollisionShape3D.new()
+	var cyl: CylinderShape3D = CylinderShape3D.new()
+	cyl.radius = base_r
+	cyl.height = 1.1 if kind == "blockhouse" else 0.5
+	cs.shape = cyl
+	cs.position = Vector3(0, cyl.height * 0.5, 0)
+	body.add_child(cs)
+	add_child(body)
+
+
+# ------------------------------------------------------------ 图元
+
+func _soldier(kit: MeshKit, p: Vector3, cloth: Color, pose: String, yaw: float) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis(Vector3.UP, yaw), p)
+	var enemy: bool = faction == &"enemy"
+	var kneel: bool = pose == "kneel" or pose == "discharger"
+	var leg_h: float = 0.08 if kneel else 0.13
+	kit.add_box(Vector3(-0.025, leg_h * 0.5, 0), Vector3(0.035, leg_h, 0.045), cloth.darkened(0.2))
+	kit.add_box(Vector3(0.025, leg_h * 0.5, 0), Vector3(0.035, leg_h, 0.045), cloth.darkened(0.2))
+	if enemy:
+		# 绑腿
+		kit.add_box(Vector3(0, 0.025, 0), Vector3(0.09, 0.05, 0.05), Color(0.48, 0.44, 0.30))
+	var ty: float = leg_h
+	kit.add_box(Vector3(0, ty + 0.065, 0), Vector3(0.095, 0.13, 0.06), cloth)
+	kit.add_box(Vector3(0, ty + 0.02, 0), Vector3(0.1, 0.02, 0.065), Color(0.30, 0.22, 0.14))   # 腰带
+	kit.add_ball(Vector3(0, ty + 0.165, 0), 0.036, SKIN)
+	if enemy:
+		# 钢盔/战斗帽
+		kit.add_prism(Vector3(0, ty + 0.18, 0), 0.042, 0.03, 8, Color(0.42, 0.40, 0.26), Color(0.38, 0.36, 0.23))
+		kit.add_box(Vector3(0, ty + 0.16, 0.035), Vector3(0.06, 0.04, 0.01), Color(0.52, 0.48, 0.32))
+	else:
+		# 八路军布军帽（带帽檐）
+		kit.add_prism(Vector3(0, ty + 0.182, 0), 0.04, 0.035, 8, cloth.lightened(0.05), cloth.darkened(0.05))
+		kit.add_box(Vector3(0, ty + 0.185, -0.04), Vector3(0.06, 0.008, 0.03), cloth.darkened(0.15))
+	match pose:
+		"rifle", "kneel":
+			kit.add_cylinder(Vector3(0.06, ty + 0.03, 0.02), Vector3(0.07, ty + 0.18, -0.14), 0.009, 4, WOOD)
+			kit.add_box(Vector3(0.055, ty + 0.08, -0.02), Vector3(0.025, 0.09, 0.025), cloth.darkened(0.1))
+		"sword":
+			kit.add_box(Vector3(0.06, ty + 0.11, 0), Vector3(0.03, 0.09, 0.03), cloth.darkened(0.1))
+			kit.add_cylinder(Vector3(0.07, ty + 0.15, 0.0), Vector3(0.09, ty + 0.36, -0.04), 0.013, 4, Color(0.82, 0.84, 0.86))
+			kit.add_box(Vector3(0.072, ty + 0.15, 0), Vector3(0.05, 0.01, 0.02), Color(0.7, 0.1, 0.08))
+		"discharger":
+			kit.add_cylinder(Vector3(0.04, ty, -0.05), Vector3(0.07, ty + 0.12, -0.12), 0.016, 6, STEEL)
+	kit.xf = saved
+
+
+func _maxim(kit: MeshKit, p: Vector3) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis.IDENTITY, p)
+	kit.add_box(Vector3(0, 0.08, 0.02), Vector3(0.09, 0.07, 0.14), STEEL)
+	kit.add_cylinder(Vector3(0, 0.09, -0.04), Vector3(0, 0.09, -0.24), 0.028, 8, Color(0.30, 0.32, 0.24))
+	kit.add_cylinder(Vector3(0, 0.09, -0.24), Vector3(0, 0.09, -0.29), 0.01, 5, STEEL)
+	kit.add_box(Vector3(0, 0.13, -0.05), Vector3(0.16, 0.1, 0.012), Color(0.32, 0.34, 0.25))   # 护盾
+	kit.add_cylinder(Vector3(-0.08, 0.035, 0.03), Vector3(-0.1, 0.035, 0.03), 0.035, 8, STEEL)
+	kit.add_cylinder(Vector3(0.08, 0.035, 0.03), Vector3(0.1, 0.035, 0.03), 0.035, 8, STEEL)
+	kit.add_box(Vector3(0, 0.03, 0.14), Vector3(0.03, 0.02, 0.18), STEEL)
+	kit.xf = saved
+
+
+func _truck(kit: MeshKit, p: Vector3, cargo_kind: String) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis.IDENTITY, p)
+	var body: Color = Color(0.36, 0.37, 0.27)
+	kit.add_box(Vector3(0, 0.09, 0), Vector3(0.24, 0.04, 0.74), Color(0.18, 0.18, 0.16))   # 底盘
+	kit.add_box(Vector3(0, 0.15, -0.27), Vector3(0.22, 0.1, 0.16), body)                     # 引擎盖
+	kit.add_box(Vector3(0, 0.2, -0.13), Vector3(0.26, 0.2, 0.14), body)                      # 驾驶室
+	kit.add_box(Vector3(0, 0.25, -0.2), Vector3(0.22, 0.07, 0.01), Color(0.55, 0.65, 0.7))  # 挡风玻璃
+	kit.add_box(Vector3(0, 0.14, 0.15), Vector3(0.28, 0.04, 0.44), body.darkened(0.1))       # 车斗底板
+	kit.add_box(Vector3(-0.135, 0.19, 0.15), Vector3(0.012, 0.07, 0.44), body)
+	kit.add_box(Vector3(0.135, 0.19, 0.15), Vector3(0.012, 0.07, 0.44), body)
+	kit.add_box(Vector3(0, 0.19, 0.365), Vector3(0.28, 0.07, 0.012), body)
+	for wz: float in [-0.25, 0.08, 0.25]:
+		for sx: float in [-1.0, 1.0]:
+			kit.add_cylinder(Vector3(sx * 0.12, 0.06, wz), Vector3(sx * 0.15, 0.06, wz), 0.058, 8, Color(0.1, 0.1, 0.1), Color(0.25, 0.25, 0.22))
+	if cargo_kind == "gun":
+		var saved2: Transform3D = kit.xf
+		kit.xf = saved2 * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.62), Vector3(0, 0.16, 0.16))
+		_type92(kit, Vector3.ZERO)
+		kit.xf = saved2
+	elif cargo_kind == "crates":
+		kit.add_box(Vector3(-0.05, 0.21, 0.08), Vector3(0.12, 0.1, 0.12), Color(0.5, 0.38, 0.2), 0.1)
+		kit.add_box(Vector3(0.06, 0.21, 0.24), Vector3(0.12, 0.1, 0.12), Color(0.46, 0.35, 0.18), -0.1)
+		kit.add_box(Vector3(0.05, 0.21, 0.08), Vector3(0.1, 0.1, 0.1), Color(0.48, 0.37, 0.19))
+		kit.add_box(Vector3(-0.05, 0.21, 0.24), Vector3(0.12, 0.1, 0.12), Color(0.42, 0.44, 0.30))
+		kit.add_box(Vector3(0, 0.29, 0.16), Vector3(0.24, 0.05, 0.36), Color(0.52, 0.50, 0.36))   # 篷布
+	kit.xf = saved
+
+
+func _mini_truck(kit: MeshKit, p: Vector3, s: float) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3.ONE * s), p)
+	_truck(kit, Vector3.ZERO, "")
+	kit.xf = saved
+
+
+func _sidecar(kit: MeshKit, p: Vector3, cloth: Color) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis.IDENTITY, p)
+	var body: Color = Color(0.34, 0.35, 0.25)
+	kit.add_cylinder(Vector3(-0.05, 0.065, -0.2), Vector3(-0.02, 0.065, -0.2), 0.06, 8, Color(0.1, 0.1, 0.1))
+	kit.add_cylinder(Vector3(-0.05, 0.065, 0.18), Vector3(-0.02, 0.065, 0.18), 0.06, 8, Color(0.1, 0.1, 0.1))
+	kit.add_box(Vector3(-0.035, 0.13, 0), Vector3(0.06, 0.06, 0.34), body)
+	kit.add_box(Vector3(-0.035, 0.17, 0.06), Vector3(0.07, 0.03, 0.12), Color(0.2, 0.15, 0.1))
+	kit.add_box(Vector3(0.13, 0.11, 0.04), Vector3(0.15, 0.09, 0.26), body.darkened(0.05))   # 挎斗
+	kit.add_cylinder(Vector3(0.21, 0.06, 0.06), Vector3(0.24, 0.06, 0.06), 0.05, 8, Color(0.1, 0.1, 0.1))
+	kit.add_cylinder(Vector3(0.13, 0.2, -0.04), Vector3(0.13, 0.22, -0.22), 0.012, 5, STEEL)  # 机枪
+	var saved2: Transform3D = kit.xf
+	kit.xf = saved2 * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.85), Vector3(-0.035, 0.08, 0.06))
+	_soldier(kit, Vector3.ZERO, cloth, "none", 0.0)
+	kit.xf = saved2 * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.8), Vector3(0.13, 0.04, 0.08))
+	_soldier(kit, Vector3.ZERO, cloth, "kneel", 0.0)
+	kit.xf = saved
+
+
+func _blockhouse(kit: MeshKit, p: Vector3) -> void:
+	var brick: Color = Color(0.52, 0.42, 0.36)
+	var dark: Color = Color(0.12, 0.10, 0.09)
+	kit.add_prism(p, 0.4, 0.12, 8, brick.darkened(0.1), Color(0.45, 0.43, 0.40), PI / 8.0)
+	kit.add_prism(p + Vector3(0, 0.12, 0), 0.33, 0.72, 8, brick, brick.darkened(0.08), PI / 8.0)
+	kit.add_prism(p + Vector3(0, 0.84, 0), 0.37, 0.05, 8, brick.darkened(0.2), brick.darkened(0.15), PI / 8.0)
+	for i: int in 8:
+		var a: float = TAU * float(i) / 8.0 + PI / 8.0
+		var d: Vector3 = Vector3(cos(a), 0, sin(a))
+		kit.add_box(p + d * 0.34 + Vector3(0, 0.93, 0), Vector3(0.1, 0.1, 0.08), brick, -a + PI / 2.0)
+		# 射击孔（两层）
+		var yaw: float = -a + PI / 2.0
+		kit.add_box(p + d * 0.332 + Vector3(0, 0.62, 0), Vector3(0.1, 0.03, 0.012), dark, yaw)
+		if i % 2 == 0:
+			kit.add_box(p + d * 0.332 + Vector3(0, 0.36, 0), Vector3(0.08, 0.03, 0.012), dark, yaw)
+	# 铁门
+	kit.add_box(p + Vector3(0, 0.26, 0.33), Vector3(0.12, 0.24, 0.02), Color(0.25, 0.24, 0.22))
+	# 旗杆 + 太阳旗
+	kit.add_cylinder(p + Vector3(0.0, 0.88, 0.0), p + Vector3(0.0, 1.35, 0.0), 0.01, 5, WOOD)
+	kit.add_box(p + Vector3(0.11, 1.27, 0), Vector3(0.22, 0.14, 0.008), Color(0.92, 0.90, 0.84))
+	kit.add_cylinder(p + Vector3(0.11, 1.27, -0.006), p + Vector3(0.11, 1.27, 0.006), 0.04, 10, Color(0.8, 0.1, 0.1))
+
+
+func _type92(kit: MeshKit, p: Vector3) -> void:
+	var saved: Transform3D = kit.xf
+	kit.xf = saved * Transform3D(Basis.IDENTITY, p)
+	var g: Color = OLIVE
+	# 两个木辐车轮
+	for sx: float in [-1.0, 1.0]:
+		kit.add_cylinder(Vector3(sx * 0.12, 0.1, 0), Vector3(sx * 0.14, 0.1, 0), 0.1, 10, Color(0.35, 0.25, 0.14), Color(0.22, 0.18, 0.12))
+	kit.add_cylinder(Vector3(-0.12, 0.1, 0), Vector3(0.12, 0.1, 0), 0.015, 5, STEEL)
+	kit.add_box(Vector3(0, 0.16, -0.02), Vector3(0.18, 0.12, 0.012), g)                       # 护盾
+	kit.add_box(Vector3(0, 0.12, 0.03), Vector3(0.08, 0.06, 0.1), g.darkened(0.1))             # 炮架
+	kit.add_cylinder(Vector3(0, 0.14, 0.05), Vector3(0, 0.17, -0.2), 0.024, 8, g.darkened(0.15))  # 炮管
+	kit.add_box(Vector3(-0.05, 0.05, 0.2), Vector3(0.03, 0.025, 0.28), g.darkened(0.2), 0.15)   # 大架
+	kit.add_box(Vector3(0.05, 0.05, 0.2), Vector3(0.03, 0.025, 0.28), g.darkened(0.2), -0.15)
+	kit.xf = saved
+
+
+# ------------------------------------------------------------ 旗/信息牌/血条
+
+func _build_flag(base_r: float) -> void:
+	_flag_root = Node3D.new()
+	_flag_root.position = Vector3(-base_r * 0.72, 0.06, base_r * 0.55)
+	add_child(_flag_root)
+	var pole: MeshInstance3D = MeshInstance3D.new()
+	var pm: CylinderMesh = CylinderMesh.new()
+	pm.top_radius = 0.008
+	pm.bottom_radius = 0.008
+	pm.height = 0.52
+	pm.radial_segments = 6
+	pole.mesh = pm
+	pole.material_override = MeshKit.color_material(WOOD)
+	pole.position = Vector3(0, 0.26, 0)
+	_flag_root.add_child(pole)
+	var cloth_col: Color = Color(0.70, 0.15, 0.12) if faction == &"player" else Color(0.92, 0.90, 0.84)
+	var cl: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.3, 0.15, 0.006)
+	cl.mesh = bm
+	cl.material_override = MeshKit.color_material(cloth_col, 0.9)
+	cl.position = Vector3(-0.15, 0.44, 0)
+	_flag_root.add_child(cl)
+	if faction == &"enemy":
+		var disc: MeshInstance3D = MeshInstance3D.new()
+		var dm: CylinderMesh = CylinderMesh.new()
+		dm.top_radius = 0.035
+		dm.bottom_radius = 0.035
+		dm.height = 0.01
+		disc.mesh = dm
+		disc.material_override = MeshKit.color_material(Color(0.78, 0.1, 0.1))
+		disc.rotation_degrees = Vector3(90, 0, 0)
+		disc.position = Vector3(-0.26, 0.44, 0)
+		_flag_root.add_child(disc)
+	for side: int in 2:
+		var lb: Label3D = Label3D.new()
+		lb.text = short_name
+		lb.font_size = 56
+		lb.pixel_size = 0.0022
+		lb.outline_size = 0
+		lb.modulate = Color(1.0, 0.95, 0.75) if faction == &"player" else Color(0.15, 0.1, 0.08)
+		lb.position = Vector3(-0.13 if faction == &"player" else -0.11, 0.44, 0.005 if side == 0 else -0.005)
+		lb.rotation_degrees = Vector3(0, 0 if side == 0 else 180, 0)
+		lb.double_sided = false
+		_flag_root.add_child(lb)
+
+
+func _build_bar(base_r: float) -> void:
+	_bar_root = Node3D.new()
+	_bar_root.position = Vector3(0, 0.07, base_r + 0.04)
+	add_child(_bar_root)
+	var bg: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.6, 0.03, 0.05)
+	bg.mesh = bm
+	bg.material_override = MeshKit.color_material(Color(0.08, 0.07, 0.06))
+	_bar_root.add_child(bg)
+	_bar_fill = MeshInstance3D.new()
+	var fm: BoxMesh = BoxMesh.new()
+	fm.size = Vector3(0.58, 0.035, 0.035)
+	_bar_fill.mesh = fm
+	_bar_fill.material_override = MeshKit.emissive_material(Color(0.4, 0.85, 0.3), 0.6)
+	_bar_root.add_child(_bar_fill)
+
+
+func _build_info(h: float) -> void:
+	_info = Label3D.new()
+	_info.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_info.no_depth_test = true
+	_info.fixed_size = false
+	_info.font_size = 40
+	_info.pixel_size = 0.0045
+	_info.outline_size = 10
+	_info.outline_modulate = Color(0.05, 0.04, 0.03, 0.95)
+	_info.modulate = Color(0.95, 0.92, 0.8) if faction == &"player" else Color(1.0, 0.82, 0.72)
+	if is_asset:
+		_info.modulate = Color(1.0, 0.9, 0.5)
+	_info.position = Vector3(0, h, 0)
+	_info.render_priority = 2
+	_info.text = full_name
+	add_child(_info)
+	_status = Label3D.new()
+	_status.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_status.no_depth_test = true
+	_status.font_size = 34
+	_status.pixel_size = 0.0045
+	_status.outline_size = 8
+	_status.outline_modulate = Color(0.05, 0.04, 0.03, 0.95)
+	_status.position = Vector3(0, h + 0.2, 0)
+	_status.render_priority = 2
+	add_child(_status)
+
+
+func set_info(strength: int, suppression: int, pinned: bool, dragging: bool, concealed: bool, extra: String = "") -> void:
+	if is_asset:
+		_info.text = full_name + extra
+		return
+	var t: String = "%s  %d" % [short_name, strength]
+	if suppression > 0:
+		t += "  压%d" % suppression
+	_info.text = t
+	var st: Array[String] = []
+	var col: Color = Color(0.6, 1.0, 0.6)
+	if pinned:
+		st.append("【钉死】")
+		col = Color(1.0, 0.35, 0.3)
+	if dragging:
+		st.append("【拖拽护送】")
+		if not pinned:
+			col = Color(1.0, 0.85, 0.35)
+	if concealed and not pinned and not dragging:
+		st.append("隐蔽")
+	if extra != "":
+		st.append(extra)
+	_status.text = " ".join(st)
+	_status.modulate = col
+	if _bar_fill:
+		var f: float = clampf(float(strength) / float(maxi(1, start_strength)), 0.0, 1.0)
+		_bar_fill.scale = Vector3(maxf(f, 0.001), 1, 1)
+		_bar_fill.position = Vector3(-0.29 * (1.0 - f), 0, 0)
+		var m: StandardMaterial3D = _bar_fill.material_override
+		var c: Color = Color(0.85, 0.25, 0.15).lerp(Color(0.4, 0.85, 0.3), f)
+		m.albedo_color = c
+		m.emission = c
+
+
+func set_label_visible(v: bool) -> void:
+	if _info:
+		_info.visible = v
+	if _status:
+		_status.visible = v
+
+
+func set_selected(v: bool) -> void:
+	selected = v
+	_sel.visible = v
+
+
+func face_dir(dir: Vector3) -> void:
+	if dir.length_squared() < 1e-6:
+		return
+	_body.rotation.y = atan2(-dir.x, -dir.z)
+
+
+func get_facing() -> Vector3:
+	var y: float = _body.rotation.y
+	return Vector3(-sin(y), 0, -cos(y))
+
+
+func flash_hit() -> void:
+	_flash_t = 0.45
+
+
+func mark_destroyed() -> void:
+	destroyed = true
+	_mat.albedo_color = Color(0.22, 0.2, 0.18)
+	_sel.visible = false
+	if _flag_root:
+		_flag_root.visible = false
+	if _bar_root:
+		_bar_root.visible = false
+	_info.visible = false
+	_status.visible = false
+	for c: Node in get_children():
+		if c is StaticBody3D:
+			c.queue_free()
+	if kind in ["truck", "motorcycle", "blockhouse", "jp_motor_infantry"]:
+		_body.rotation.z = 0.12
+		_smoke = CPUParticles3D.new()
+		_smoke.amount = 24
+		_smoke.lifetime = 3.0
+		_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_smoke.emission_sphere_radius = 0.1
+		_smoke.direction = Vector3(0.2, 1, 0)
+		_smoke.spread = 15.0
+		_smoke.initial_velocity_min = 0.25
+		_smoke.initial_velocity_max = 0.4
+		_smoke.gravity = Vector3(0.05, 0.05, 0)
+		_smoke.scale_amount_min = 0.6
+		_smoke.scale_amount_max = 1.2
+		var curve: Curve = Curve.new()
+		curve.add_point(Vector2(0, 0.3))
+		curve.add_point(Vector2(1, 1.6))
+		_smoke.scale_amount_curve = curve
+		var sm: SphereMesh = SphereMesh.new()
+		sm.radius = 0.08
+		sm.height = 0.16
+		sm.radial_segments = 6
+		sm.rings = 3
+		var mm: StandardMaterial3D = StandardMaterial3D.new()
+		mm.albedo_color = Color(0.15, 0.14, 0.13, 0.55)
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mm.vertex_color_use_as_albedo = true
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.material = mm
+		_smoke.mesh = sm
+		var grad: Gradient = Gradient.new()
+		grad.set_color(0, Color(0.3, 0.28, 0.25, 0.8))
+		grad.set_color(1, Color(0.2, 0.2, 0.2, 0.0))
+		_smoke.color_ramp = grad
+		_smoke.position = Vector3(0, 0.3, 0)
+		add_child(_smoke)
+
+
+func _process(delta: float) -> void:
+	if _flash_t > 0.0:
+		_flash_t -= delta
+		var k: float = clampf(_flash_t / 0.45, 0.0, 1.0)
+		var on: bool = int(_flash_t * 20.0) % 2 == 0
+		_mat.albedo_color = Color(1.0, 0.45, 0.35).lerp(Color.WHITE, 1.0 - k) if on else Color.WHITE
+		if _flash_t <= 0.0:
+			_mat.albedo_color = Color(0.22, 0.2, 0.18) if destroyed else Color.WHITE
+	if selected:
+		_sel_t += delta
+		_sel.scale = Vector3.ONE * (1.0 + 0.04 * sin(_sel_t * 5.0))
+
+
+static func short_name_for(full: String, template: String) -> String:
+	match template:
+		"jp_truck_gun":
+			return "炮车"
+		"jp_truck_supply":
+			return "粮车"
+		"jp_sidecar":
+			return "摩托"
+		"jp_escort_squad":
+			return "护卫队"
+		"jp_blockhouse":
+			return "炮楼"
+		"jp_motor_squad":
+			return "摩步"
+	if full.begins_with("一营") or full.begins_with("二营") or full.begins_with("三营"):
+		return full.substr(2)
+	if full.length() > 3:
+		return full.substr(0, 2) + "连" if full.ends_with("连") else full.substr(0, 3)
+	return full
+
+
+static func kind_for(template: String, tags: Array, view_hint: Dictionary) -> String:
+	if view_hint.has("piece"):
+		return String(view_hint["piece"])
+	if tags.has(&"blockhouse") or tags.has(&"static"):
+		return "blockhouse"
+	if tags.has(&"truck"):
+		return "truck"
+	if tags.has(&"motorcycle"):
+		return "motorcycle"
+	if tags.has(&"sword"):
+		return "sword"
+	if tags.has(&"mg"):
+		return "mg"
+	if tags.has(&"enemy_inf"):
+		return "jp_infantry"
+	return "infantry"
