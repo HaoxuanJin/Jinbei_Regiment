@@ -1,0 +1,737 @@
+{
+	"_note": "《晋北铁流》连长程序化生成库。全部原创；禁止加入任何影视/小说专有人名、虚构县城名与台词。blacklist 用于生成时过滤及单元测试。",
+	"surnames": [
+		"王",
+		"张",
+		"刘",
+		"李",
+		"赵",
+		"郭",
+		"杨",
+		"武",
+		"贾",
+		"侯",
+		"薛",
+		"阎",
+		"牛",
+		"白",
+		"高",
+		"梁",
+		"段",
+		"郝",
+		"乔",
+		"冯",
+		"孟",
+		"秦",
+		"田",
+		"韩",
+		"申",
+		"吕",
+		"程",
+		"卫",
+		"崔",
+		"任",
+		"宋",
+		"霍",
+		"樊",
+		"曹",
+		"康",
+		"温",
+		"常",
+		"柴",
+		"雷",
+		"苗",
+		"靳",
+		"景",
+		"畅",
+		"解",
+		"栗",
+		"智",
+		"续",
+		"原",
+		"邢",
+		"尚"
+	],
+	"given_names": [
+		"满仓",
+		"栓柱",
+		"根旺",
+		"铁锁",
+		"福生",
+		"有才",
+		"金锁",
+		"来顺",
+		"存厚",
+		"守义",
+		"秉忠",
+		"怀德",
+		"恒山",
+		"汾生",
+		"二牛",
+		"三娃",
+		"黑娃",
+		"拴牢",
+		"茂林",
+		"树声",
+		"玉堂",
+		"世昌",
+		"德厚",
+		"兴旺",
+		"宝山",
+		"金山",
+		"银柱",
+		"丑娃",
+		"二虎",
+		"秋生",
+		"冬至",
+		"春来",
+		"喜旺",
+		"登科",
+		"维新",
+		"志远",
+		"向前",
+		"永年",
+		"焕章",
+		"子厚",
+		"成林",
+		"长庚",
+		"庆余",
+		"全福",
+		"广田",
+		"保元",
+		"得胜",
+		"耀先",
+		"富年",
+		"占魁",
+		"岱山",
+		"石柱",
+		"锁成",
+		"继业",
+		"崇礼",
+		"汝贤",
+		"尚武",
+		"履安",
+		"鸿儒",
+		"治平",
+		"雁生",
+		"河生",
+		"岚生",
+		"宁生",
+		"润田",
+		"守仁",
+		"天佑",
+		"万春",
+		"金堂",
+		"仲山"
+	],
+	"blacklist": [
+		"李云龙",
+		"赵刚",
+		"楚云飞",
+		"孔捷",
+		"丁伟",
+		"张大彪",
+		"魏大勇",
+		"和尚",
+		"王承柱",
+		"段鹏",
+		"沈泉",
+		"李文英",
+		"田雨",
+		"秀芹",
+		"山本一木",
+		"坂田",
+		"邢志国",
+		"朱子明",
+		"常乃超",
+		"钱伯钧",
+		"孙德胜",
+		"邢志国",
+		"王怀保",
+		"柱子",
+		"平安县",
+		"李家坡",
+		"赵家峪",
+		"苍云岭",
+		"野狼峪",
+		"杨村",
+		"意大利炮",
+		"亮剑",
+		"龙文章",
+		"孟烦了",
+		"迷龙",
+		"虞啸卿",
+		"姜大牙",
+		"梁大牙",
+		"朱预道",
+		"周卫国",
+		"常发",
+		"刘洪",
+		"李向阳",
+		"魏强",
+		"史更新",
+		"雷石柱",
+		"孟二愣",
+		"康明理",
+		"牛大水",
+		"杨晓冬",
+		"杨子荣",
+		"少剑波",
+		"张嘎",
+		"石光荣",
+		"关山林",
+		"顺溜",
+		"陈二雷",
+		"马英",
+		"高传宝",
+		"赵勇刚",
+		"康家寨",
+		"王强",
+		"杨立青",
+		"杨立仁"
+	],
+	"hometowns": [
+		"岢岚",
+		"五寨",
+		"静乐",
+		"兴县",
+		"保德",
+		"偏关",
+		"河曲",
+		"神池",
+		"宁武",
+		"岚县",
+		"临县",
+		"方山",
+		"离石",
+		"忻县",
+		"定襄",
+		"崞县",
+		"代县",
+		"繁峙",
+		"五台",
+		"盂县",
+		"阳曲",
+		"交城",
+		"文水",
+		"汾阳"
+	],
+	"backgrounds": [
+		{
+			"id": "tenant",
+			"text": "佃户出身，给东家扛了十年长工",
+			"bias": [
+				"iron_feet",
+				"steady"
+			]
+		},
+		{
+			"id": "collier",
+			"text": "煤窑背炭工出身，一身蛮力",
+			"bias": [
+				"ox",
+				"bai_ren"
+			]
+		},
+		{
+			"id": "hunter",
+			"text": "猎户出身，进山打狍子从不放空枪",
+			"bias": [
+				"marksman",
+				"night_tiger"
+			]
+		},
+		{
+			"id": "shepherd",
+			"text": "放羊娃出身，塬上每一道沟岔都走过",
+			"bias": [
+				"terrain_wise",
+				"night_tiger"
+			]
+		},
+		{
+			"id": "muleteer",
+			"text": "赶牲口的脚夫出身，常年跑口外驮货",
+			"bias": [
+				"iron_feet",
+				"ox"
+			]
+		},
+		{
+			"id": "smith",
+			"text": "铁匠铺学徒出身，抡了六年大锤",
+			"bias": [
+				"bai_ren",
+				"hot_temper"
+			]
+		},
+		{
+			"id": "teacher",
+			"text": "乡村小学教员出身，能写会算",
+			"bias": [
+				"tactician",
+				"thrifty"
+			]
+		},
+		{
+			"id": "red_veteran",
+			"text": "长征过来的老红军，身上带着七处旧伤",
+			"bias": [
+				"steady",
+				"cool_head"
+			],
+			"hometowns": [
+				"江西兴国",
+				"江西于都",
+				"湖北黄安",
+				"四川通江",
+				"湖南平江",
+				"陕北米脂",
+				"陕北绥德",
+				"陕北佳县"
+			],
+			"enlistments": [
+				"民国二十四年随红军长征到达陕北，二十六年东渡黄河开赴前线",
+				"早年在鄂豫皖参加赤卫队，长征后随部队改编东渡黄河",
+				"陕北闹红时参加游击队，二十六年随主力东渡黄河"
+			]
+		},
+		{
+			"id": "ex_jinsui",
+			"text": "原晋绥军班长，打过忻口会战",
+			"bias": [
+				"marksman",
+				"mg_veteran"
+			],
+			"enlistments": [
+				"太原失守后带枪投奔八路军",
+				"民国二十七年春经牺盟会介绍转入八路军"
+			]
+		},
+		{
+			"id": "ex_northeast",
+			"text": "东北军旧部机枪手，九一八后一路辗转入关",
+			"bias": [
+				"mg_veteran",
+				"cool_head"
+			],
+			"hometowns": [
+				"辽宁海城",
+				"辽宁铁岭",
+				"吉林双城",
+				"辽宁锦县"
+			],
+			"enlistments": [
+				"民国二十六年在晋北战场脱离旧部投奔八路军",
+				"随溃散的旧部流落晋西北，经地方党组织介绍参军"
+			]
+		},
+		{
+			"id": "student",
+			"text": "太原进步学生，牺盟会骨干",
+			"bias": [
+				"tactician",
+				"feint_master"
+			]
+		},
+		{
+			"id": "boatman",
+			"text": "黄河岸边的筏子客出身，水里来浪里去",
+			"bias": [
+				"ox",
+				"steady"
+			],
+			"hometowns": [
+				"河曲",
+				"保德",
+				"偏关",
+				"临县"
+			]
+		},
+		{
+			"id": "escort",
+			"text": "自幼习武，在镖局当过趟子手",
+			"bias": [
+				"bai_ren",
+				"bugler"
+			]
+		},
+		{
+			"id": "militia",
+			"text": "村自卫队长出身，带乡亲们挖过地窖藏粮",
+			"bias": [
+				"night_tiger",
+				"terrain_wise"
+			]
+		},
+		{
+			"id": "potter",
+			"text": "砂锅窑上的窑工出身，干活细致",
+			"bias": [
+				"thrifty",
+				"cool_head"
+			]
+		},
+		{
+			"id": "drover",
+			"text": "驼队里的拉骆驼汉子，嗓门能压过风沙",
+			"bias": [
+				"bugler",
+				"loud_voice"
+			]
+		}
+	],
+	"enlistments": [
+		"民国二十六年秋参加游击队",
+		"民国二十七年春参加决死队，后升编入主力",
+		"太原会战后收拢散兵自组游击小队，后整编入本团",
+		"民国二十七年冬在晋西北参军",
+		"由县游击大队升编入主力团",
+		"民国二十六年在忻口战场附近收容入伍",
+		"民国二十七年随地方自卫队集体参军",
+		"民国二十六年冬随牺盟会动员参军"
+	],
+	"deeds": [
+		"曾率一个排夜摸日军据点，缴获步枪十余支",
+		"在雁门关一带的伏击战中负伤三处仍坚持指挥",
+		"冬季反扫荡中掩护机关转移，三昼夜没合眼",
+		"曾背着重伤员走出四十里山路突围",
+		"带全排在沟口阻击日军骑兵整整一个下午",
+		"曾单人摸进日军哨棚，扛回一挺歪把子",
+		"在黄河渡口护送过整船弹药",
+		"领着乡亲们一夜之间扒断了三里公路",
+		"曾在高粱地里伏了一天一夜，等来日军运输队",
+		"破袭铁路时第一个冲上路基",
+		"在山洞里带伤兵坚持了半个月",
+		"冒雪翻山给被围的兄弟部队送过信"
+	],
+	"nickname_formats": [
+		"人称「{n}」",
+		"外号「{n}」"
+	],
+	"traits": [
+		{
+			"id": "bai_ren",
+			"label": "白刃",
+			"desc": "白刃战身先士卒：手榴弹突袭+白刃 +1。",
+			"modifiers": {
+				"melee": 1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 10,
+			"tag_weights": {
+				"sword": 25
+			},
+			"mixed": false,
+			"nicknames": [
+				"拼命三郎",
+				"刀片子",
+				"铁膀子"
+			]
+		},
+		{
+			"id": "marksman",
+			"label": "神枪手",
+			"desc": "枪法精准：精准齐射 +1。",
+			"modifiers": {
+				"volley": 1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [
+				"mg"
+			],
+			"weight": 10,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"一枪准",
+				"鹰眼",
+				"不放空"
+			]
+		},
+		{
+			"id": "night_tiger",
+			"label": "夜老虎",
+			"desc": "惯打夜仗与伏击：沟壑奇袭 +1。",
+			"modifiers": {
+				"ambush": 1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 10,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"夜猫子",
+				"沟里狼"
+			]
+		},
+		{
+			"id": "mg_veteran",
+			"label": "机枪老把式",
+			"desc": "点射精准、换枪管快：机枪压制 +1。",
+			"modifiers": {
+				"mg_suppress": 1
+			},
+			"special": {},
+			"tags_any": [
+				"mg"
+			],
+			"tags_none": [],
+			"weight": 10,
+			"tag_weights": {
+				"mg": 30
+			},
+			"mixed": false,
+			"nicknames": [
+				"铁扫帚",
+				"点名手",
+				"连珠炮"
+			]
+		},
+		{
+			"id": "feint_master",
+			"label": "虚实难测",
+			"desc": "善于佯动牵制：佯攻牵制 +1。",
+			"modifiers": {
+				"feint": 1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 8,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"鬼不知",
+				"滑泥鳅"
+			]
+		},
+		{
+			"id": "steady",
+			"label": "稳如磐石",
+			"desc": "枪林弹雨里不慌：每回合压制恢复 +1。",
+			"modifiers": {},
+			"special": {
+				"supp_recovery_bonus": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 8,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"石墩子",
+				"老秤砣"
+			]
+		},
+		{
+			"id": "iron_feet",
+			"label": "铁脚板",
+			"desc": "一天能走一百二十里山路：移动力 +1。",
+			"modifiers": {},
+			"special": {
+				"mp_bonus": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 7,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"飞毛腿",
+				"铁脚板"
+			]
+		},
+		{
+			"id": "thrifty",
+			"label": "精打细算",
+			"desc": "一颗子弹掰成两半用：初始弹药与上限 +1。",
+			"modifiers": {},
+			"special": {
+				"ammo_bonus": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 7,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"小算盘",
+				"抠门连长"
+			]
+		},
+		{
+			"id": "ox",
+			"label": "老黄牛",
+			"desc": "扛炮拉车不惜力：拖拽护送时移动力 +1。",
+			"modifiers": {},
+			"special": {
+				"drag_mp_bonus": 1
+			},
+			"tags_any": [
+				"infantry_company"
+			],
+			"tags_none": [],
+			"weight": 8,
+			"tag_weights": {
+				"infantry_company": 10
+			},
+			"mixed": false,
+			"nicknames": [
+				"老黄牛",
+				"扛炮的"
+			]
+		},
+		{
+			"id": "terrain_wise",
+			"label": "熟悉沟岔",
+			"desc": "专挑能藏人的地方走：本单位在隐蔽地形时，敌方对其攻击 −1。",
+			"modifiers": {},
+			"special": {
+				"defense_in_concealment": -1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 7,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"地老鼠",
+				"活地图"
+			]
+		},
+		{
+			"id": "cool_head",
+			"label": "沉着冷静",
+			"desc": "被压着打也不乱：不吃「自身被压制」−1。",
+			"modifiers": {},
+			"special": {
+				"ignore_suppressed_penalty": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 6,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"冷面",
+				"不眨眼"
+			]
+		},
+		{
+			"id": "tactician",
+			"label": "善打配合",
+			"desc": "会调兵包抄：多面夹击修正上限 +1。",
+			"modifiers": {},
+			"special": {
+				"flank_max_bonus": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 6,
+			"tag_weights": {},
+			"mixed": false,
+			"nicknames": [
+				"小诸葛",
+				"包饺子"
+			]
+		},
+		{
+			"id": "bugler",
+			"label": "号令如山",
+			"desc": "冲锋号一响全连跟上：大成功「冲锋号震慑」溅射压制 +1。",
+			"modifiers": {},
+			"special": {
+				"crit_splash_bonus": 1
+			},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 5,
+			"tag_weights": {
+				"sword": 8
+			},
+			"mixed": false,
+			"nicknames": [
+				"号筒子",
+				"响雷"
+			]
+		},
+		{
+			"id": "hot_temper",
+			"label": "急性子",
+			"desc": "见了鬼子就往上扑：白刃 +1，但精准齐射 −1。",
+			"modifiers": {
+				"melee": 1,
+				"volley": -1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [
+				"mg"
+			],
+			"weight": 6,
+			"tag_weights": {},
+			"mixed": true,
+			"nicknames": [
+				"炮仗",
+				"火药桶"
+			]
+		},
+		{
+			"id": "loud_voice",
+			"label": "大嗓门",
+			"desc": "喊话能传二里地：佯攻牵制 +1，但沟壑奇袭 −1。",
+			"modifiers": {
+				"feint": 1,
+				"ambush": -1
+			},
+			"special": {},
+			"tags_any": [],
+			"tags_none": [],
+			"weight": 5,
+			"tag_weights": {},
+			"mixed": true,
+			"nicknames": [
+				"大喇叭",
+				"铜锣嗓"
+			]
+		},
+		{
+			"id": "careless_ammo",
+			"label": "大手大脚",
+			"desc": "打起仗来不心疼子弹：精准齐射 +1，但初始弹药 −1。",
+			"modifiers": {
+				"volley": 1
+			},
+			"special": {
+				"ammo_bonus": -1
+			},
+			"tags_any": [],
+			"tags_none": [
+				"mg"
+			],
+			"weight": 4,
+			"tag_weights": {},
+			"mixed": true,
+			"nicknames": [
+				"败家子",
+				"泼水"
+			]
+		}
+	],
+	"special_keys": {
+		"supp_recovery_bonus": "我方回合结束压制恢复量加值",
+		"mp_bonus": "移动力加值",
+		"ammo_bonus": "初始弹药与弹药上限加值（可为负，最低 1）",
+		"drag_mp_bonus": "拖拽护送时 MP（减半后）加值",
+		"defense_in_concealment": "本单位位于隐蔽地形时，敌方攻击它的修正值",
+		"ignore_suppressed_penalty": "1 = 忽略「自身被压制」修正",
+		"flank_max_bonus": "多面夹击修正上限加值",
+		"crit_splash_bonus": "大成功冲锋号震慑溅射压制加值"
+	}
+}
