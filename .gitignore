@@ -1,0 +1,16 @@
+# Godot
+.godot/
+*.translation
+/android/
+export_presets.cfg
+
+# Local / temp
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+logs/
+*.tmp
+/tmp/
+/screenshots/
