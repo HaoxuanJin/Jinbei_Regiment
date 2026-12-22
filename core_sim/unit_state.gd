@@ -27,6 +27,10 @@ var has_fired: bool = false           # 本局是否已开火（伏击隐蔽状�
 var status: StringName = &"active"    # &"active" / &"extracted" / &"destroyed" / &"encircled" / &"exited"
 var carried_loot: Array[String] = []  # 轻型战利品
 var commander_fate: StringName = &"alive"  # &"alive" / &"kia" / &"captured"
+var supp_recovery: int = 3            # 回合结束压制恢复（模板值，连长词条另加）
+var immobile: bool = false
+var road_only: bool = false
+var exerts_zoc: bool = true
 
 
 func firepower() -> int:
@@ -71,5 +75,6 @@ func to_dict() -> Dictionary:
 		"veterancy": veterancy, "commander": commander.duplicate(true), "can_drag": can_drag,
 		"orders": order_list, "dragging": String(dragging), "has_fired": has_fired,
 		"status": String(status), "carried_loot": carried_loot.duplicate(),
-		"commander_fate": String(commander_fate),
+		"commander_fate": String(commander_fate), "supp_recovery": supp_recovery,
+		"immobile": immobile, "road_only": road_only, "exerts_zoc": exerts_zoc,
 	}

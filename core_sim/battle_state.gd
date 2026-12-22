@@ -24,6 +24,7 @@ var extraction_hexes: Array[Vector2i] = []
 var extraction_open: bool = false
 var convoy_route: Array[Vector2i] = []
 var convoy_alerted: bool = false
+var convoy_speed: int = 3            # 未惊动时车队每敌方阶段沿路格数（AI 使用）
 
 var current_round: int = 1
 var turn_limit: int = 14
@@ -133,6 +134,8 @@ static func opposing(faction: StringName) -> StringName:
 func zoc_hexes_against(faction: StringName) -> Dictionary:
 	var out: Dictionary = {}
 	for u: UnitState in active_units(opposing(faction)):
+		if not u.exerts_zoc:
+			continue
 		for n: Vector2i in HexUtil.neighbors(u.hex):
 			out[n] = true
 	return out
@@ -140,7 +143,7 @@ func zoc_hexes_against(faction: StringName) -> Dictionary:
 
 func is_in_enemy_zoc(faction: StringName, hex: Vector2i) -> bool:
 	for u: UnitState in active_units(opposing(faction)):
-		if HexUtil.distance(u.hex, hex) == 1:
+		if u.exerts_zoc and HexUtil.distance(u.hex, hex) == 1:
 			return true
 	return false
 
