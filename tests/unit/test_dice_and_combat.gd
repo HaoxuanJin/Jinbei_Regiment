@@ -125,3 +125,26 @@ func test_pinned_ammo_kill_refill_and_blockhouse_destruction() -> void:
 	assert_eq(sim.get_state().terrain_at(HexUtil.offset_to_axial(Vector2i(3, 1))), "V", "terrain is now V")
 	assert_eq(u.ammo, 2, "kill refilled +2 ammo from 0")
 	assert_eq(sim.get_state().objective_state(&"destroy_blockhouse"), &"completed", "secondary objective completed")
+
+
+func test_commander_special_supp_recovery_bonus() -> void:
+	var lv: Dictionary = LevelLoader.fixture_with_defaults({"enemies": []})
+	var ctx: BaseSupportContext = BaseSupportContext.new()
+	var cmd: Dictionary = {
+		"name": "稳重连长",
+		"origin": "测试",
+		"traits": [{"id": "steady", "label": "稳如磐石", "modifiers": {}, "special": {"supp_recovery_bonus": 1, "mp_bonus": 1, "ammo_bonus": 1}}],
+	}
+	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 80, 0, 6, cmd))
+	var sim: BattleSim = BattleSim.create(lv, ctx, 55)
+	sim.auto_write_report = false
+	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
+	var u: UnitState = sim.get_unit(&"p1")
+	assert_eq(u.mp, 5.0, "mp_bonus +1 applied")
+	assert_eq(u.ammo, 7, "ammo_bonus +1 applied")
+	u.suppression = 10
+	u.pinned = true
+	sim.end_player_phase()
+	# 基础恢复 3 + supp_recovery_bonus 1 = 4 -> 剩余 6
+	assert_eq(u.suppression, 6, "supp_recovery_bonus +1 applied (10 - 4 = 6)")
+	assert_false(u.pinned, "unpinned")

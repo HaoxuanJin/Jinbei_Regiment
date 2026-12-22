@@ -53,10 +53,18 @@ func is_dragging() -> bool:
 	return dragging != &""
 
 
-## 拖拽时 MP 减半（向下取整，最少 1）
+## 拖拽时 MP 减半（向下取整，最少 1），叠加连长 drag_mp_bonus
 func effective_mp() -> float:
 	if is_dragging():
-		return maxf(1.0, floorf(mp / 2.0))
+		var bonus: int = 0
+		var traits: Variant = commander.get("traits", [])
+		if traits is Array:
+			for tr: Variant in traits:
+				if tr is Dictionary:
+					var sp: Variant = (tr as Dictionary).get("special", {})
+					if sp is Dictionary and (sp as Dictionary).has("drag_mp_bonus"):
+						bonus += int((sp as Dictionary)["drag_mp_bonus"])
+		return maxf(1.0, floorf(mp / 2.0) + float(bonus))
 	return mp
 
 

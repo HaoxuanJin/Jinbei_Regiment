@@ -223,13 +223,19 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 	u.hex = hex
 	u.strength = strength if strength > 0 else int(tpl.get("strength", 40))
 	u.start_strength = u.strength
+	u.commander = commander.duplicate(true)
 	u.ammo_initial = int(tpl.get("ammo", 6))
 	u.ammo = ammo if ammo >= 0 else u.ammo_initial
 	u.mp = float(tpl.get("mp", 4))
+	if not bool(tpl.get("immobile", false)) and not u.has_tag(&"static"):
+		u.mp = maxf(1.0, u.mp + float(_commander_special(u, "mp_bonus")))
+	var ab: int = _commander_special(u, "ammo_bonus")
+	if ab != 0 and u.faction == &"player":
+		u.ammo_initial = maxi(0, u.ammo_initial + ab)
+		u.ammo = maxi(0, u.ammo + ab)
 	u.max_ap = int(tpl.get("ap", _rules.get("ap_per_unit", 2)))
 	u.ap = u.max_ap
 	u.veterancy = veterancy
-	u.commander = commander.duplicate(true)
 	u.can_drag = bool(tpl.get("can_drag", false))
 	for o: Variant in tpl.get("orders", []):
 		u.orders.append(StringName(str(o)))
@@ -638,8 +644,13 @@ func _modifiers(u: UnitState, order: StringName, t: UnitState) -> Array[Dictiona
 			flank += 1
 	if flank > 0:
 		var mf: Dictionary = _mod_def("flank_per_unit", 1, "多面夹击")
-		var cap: int = int(mf["max"]) if int(mf["max"]) > 0 else 2
+		var cap: int = (int(mf["max"]) if int(mf["max"]) > 0 else 2) + _commander_special(u, "flank_max_bonus")
 		out.append({"label": "%s×%d" % [mf["label"], mini(flank, cap)], "value": int(mf["value"]) * mini(flank, cap)})
+	# 隐蔽地形防守加成（目标连长词条）
+	if not bool(od.get("ignores_cover", false)) and st.is_concealing(t.hex):
+		var dic: int = _commander_special(t, "defense_in_concealment")
+		if dic != 0:
+			out.append({"label": "目标连长·隐蔽机动", "value": dic})
 	# 伏击隐蔽首击
 	if u.faction == &"player" and not u.has_fired and (order == &"ambush" or st.is_concealing(u.hex)):
 		var ma: Dictionary = _mod_def("ambush_first_strike", 2, "伏击隐蔽首击")
@@ -647,7 +658,7 @@ func _modifiers(u: UnitState, order: StringName, t: UnitState) -> Array[Dictiona
 	# 自身被压制
 	var ms: Dictionary = _mod_def("attacker_suppressed", -1, "自身被压制")
 	var thr: int = int(ms["threshold"]) if int(ms["threshold"]) > 0 else 5
-	if u.suppression >= thr:
+	if u.suppression >= thr and _commander_special(u, "ignore_suppressed_penalty") <= 0:
 		out.append({"label": ms["label"], "value": ms["value"]})
 	# 拖拽中
 	if u.is_dragging():
@@ -702,6 +713,8 @@ func _outcome(band_index: int, u: UnitState, od: Dictionary) -> Dictionary:
 	elif bool(od.get("supp_add_on_miss", false)):
 		supp = int(od.get("supp_add", 0))
 	var splash: int = int(b.get("splash", 0))
+	if band_index == _nat12 and splash > 0:
+		splash += _commander_special(u, "crit_splash_bonus")
 	if not is_miss:
 		splash += int(od.get("splash_adjacent_supp", 0))
 	return {"damage": dmg, "suppression": supp, "splash": splash, "is_miss": is_miss}
@@ -849,16 +862,20 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 		if drops is Array:
 			for d: Variant in drops:
 				var item: String = ""
+				var cnt: int = 1
 				if d is Dictionary:
-					item = str((d as Dictionary).get("id", (d as Dictionary).get("item", "")))
+					var dd: Dictionary = d
+					item = str(dd.get("id", dd.get("item", "")))
+					cnt = maxi(1, int(dd.get("count", 1)))
 				else:
 					item = str(d)
 				if item == "":
 					continue
-				_loot_drops.append(item)
+				for _ci: int in range(cnt):
+					_loot_drops.append(item)
 				var idef: Variant = _items.get(item, {})
 				var iname: String = str((idef as Dictionary).get("name", item)) if idef is Dictionary else item
-				_emit({"type": "loot_picked", "unit": killer.id, "item": item, "source": "drop", "name": iname})
+				_emit({"type": "loot_picked", "unit": killer.id, "item": item, "count": cnt, "source": "drop", "name": iname})
 	# 目标：歼灭类
 	for oid: StringName in _state.objectives.keys():
 		var o: Dictionary = _state.objectives[oid]
@@ -1080,7 +1097,7 @@ func _end_round() -> void:
 		var u: UnitState = st.units[id]
 		if not u.is_active():
 			continue
-		var rec: int = u.supp_recovery + _commander_special(u, "suppression_recovery")
+		var rec: int = u.supp_recovery + _commander_special(u, "supp_recovery_bonus") + _commander_special(u, "suppression_recovery")
 		var before: int = u.suppression
 		var was_pinned: bool = u.pinned
 		u.suppression = maxi(0, u.suppression - maxi(0, rec))
