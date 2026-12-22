@@ -167,9 +167,17 @@ static func _advance_convoy(t: Turn) -> void:
 						steps_left -= k - idx
 						idx = k
 					break
-		# 站在路线末格（东缘）且仍有行程 → 出图（主目标失败，由 sim 结算）
+	# 站在路线末格（东缘）且仍有行程 → 出图（主目标失败，由 sim 结算）
 		if idx == last and steps_left > 0 and _alive(t, u.id) and u.ap > 0:
-			t.run({"type": "move", "unit": u.id, "to": route[last] + Vector2i(1, 0)})
+			var exit_hex: Vector2i = route[last] + Vector2i(1, 0)
+			for o: Dictionary in t.sim.get_legal_orders(u.id):
+				if StringName(str(o.get("order", ""))) == &"move":
+					for tv: Variant in o.get("valid_targets", []):
+						var th: Vector2i = tv
+						if not state.in_bounds(th):
+							exit_hex = th
+							break
+			t.run({"type": "move", "unit": u.id, "to": exit_hex})
 
 
 static func _escort_follow(t: Turn) -> void:
@@ -511,6 +519,10 @@ static func _maybe_move_first(t: Turn, u: UnitState) -> void:
 		if t.run({"type": "move", "unit": u.id, "to": m["hex"]}):
 			t.moved[u.id] = 1
 		return
+	# 强 2AP 火力单位（机枪/掷弹筒/步兵齐射）若原地已有高质量 2AP 射击，不轻易花 1AP 挪动而丢掉 2AP 齐射
+	if not best_att.is_empty() and int(best_att.get("ap_cost", 1)) >= 2 and attack_now >= 2.2:
+		if float(m["gain"]) < 2.8:
+			return
 	# 移动后的评分已包含「剩余 AP 的打击估计」；与原地全 AP 打击比较
 	var cur_focus: Vector2i = _focus_hex(t, u)
 	var stay_s: float = _position_score(t, u, u.hex, cur_focus, 0)

@@ -68,9 +68,9 @@ static func style_params(style: StringName) -> Dictionary:
 			}
 		_:
 			return {
-				"w_cover": 0.4, "w_danger": 0.08, "w_ammo": 0.25, "w_alert": 0.0, "w_own_loss": 0.3,
-				"w_blockhouse": 1.3, "w_supply": 1.0, "melee_bias": 2.0, "min_attack": 0.3,
-				"spring_units": 1, "spring_gun_units": 1, "crates": &"none", "linger_round": 11,
+				"w_cover": 0.1, "w_danger": 0.0, "w_ammo": 0.1, "w_alert": 0.0, "w_own_loss": 0.05,
+				"w_blockhouse": 2.2, "w_supply": 1.4, "melee_bias": 3.0, "min_attack": 0.15,
+				"spring_units": 0, "spring_gun_units": 0, "crates": &"none", "linger_round": 13,
 			}
 
 
@@ -119,6 +119,8 @@ static func _convoy_lead_index(ph: Phase) -> int:
 
 
 static func _should_spring(ph: Phase) -> bool:
+	if ph.style == &"reckless":
+		return true  # 莽夫不潜伏，首回合直接压出阵地抢攻
 	var units_with_target: int = 0
 	var gun_units: int = 0
 	var any_target: bool = false
@@ -287,11 +289,11 @@ static func _should_head_out(ph: Phase, u: UnitState) -> bool:
 	for q: UnitState in state.active_units(&"player"):
 		if q.is_dragging() and AIUtil.asset_kind(state, q.dragging) == "type92_gun":
 			gun_moving = true
-	if (state.extraction_open or gun_moving) and float(r) + need + 1.0 >= float(state.turn_limit):
+	if (state.extraction_open or gun_moving) and ph.style != &"reckless" and float(r) + need + 1.0 >= float(state.turn_limit):
 		return true
 	if not state.extraction_open:
 		return false
-	if _is_badly_hurt(u):
+	if _is_badly_hurt(u) and ph.style != &"reckless":
 		return true
 	match ph.style:
 		&"careful":
