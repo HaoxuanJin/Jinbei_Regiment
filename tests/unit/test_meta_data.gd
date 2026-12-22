@@ -1,0 +1,77 @@
+extends TestCase
+## data/*.json 与关卡 l01_convoy_ambush.json 契约完整性测试（content）。
+
+
+func _load_dict(path: String) -> Dictionary:
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert_true(v is Dictionary, path + " 应解析为 Dictionary")
+	return v as Dictionary if v is Dictionary else {}
+
+
+func test_level_l01_geometry_and_refs() -> void:
+	var terrain: Dictionary = _load_dict("res://data/terrain.json")
+	var units: Dictionary = _load_dict("res://data/units.json")
+	var items: Dictionary = _load_dict("res://data/items.json")
+	var lvl: Dictionary = _load_dict("res://data/levels/l01_convoy_ambush.json")
+
+	var w: int = int(lvl.get("width", 0))
+	var h: int = int(lvl.get("height", 0))
+	assert_eq(w, 14, "关卡宽度应为 14")
+	assert_eq(h, 10, "关卡高度应为 10")
+
+	var rows: Array = lvl.get("terrain", []) as Array
+	assert_eq(rows.size(), h, "地形行数应等于 height")
+	for r: int in range(h):
+		var row_str: String = str(rows[r])
+		assert_eq(row_str.length(), w, "第 %d 行长度应为 %d" % [r, w])
+		for c: int in range(w):
+			assert_has(terrain, row_str.substr(c, 1), "未知地形码")
+
+	# 车队路线：全在公路上、逐步相邻、终点在东缘
+	var route: Array = lvl.get("convoy_route", []) as Array
+	assert_ge(float(route.size()), 10.0, "车队路线长度合理")
+	var prev_axial: Vector2i = Vector2i(999, 999)
+	for i: int in range(route.size()):
+		var pt: Array = route[i] as Array
+		var col: int = int(pt[0])
+		var row: int = int(pt[1])
+		assert_eq(str(rows[row]).substr(col, 1), "R", "车队路线必须在公路 R 上")
+		var ax: Vector2i = HexUtil.offset_to_axial(Vector2i(col, row))
+		if i > 0:
+			assert_eq(HexUtil.distance(prev_axial, ax), 1, "车队路线相邻格距离应为 1")
+		prev_axial = ax
+	var last_pt: Array = route[route.size() - 1] as Array
+	assert_eq(int(last_pt[0]), w - 1, "车队路线终点应在东边缘")
+
+	# 部署区全在隐蔽地形
+	for pt_v: Variant in lvl.get("player_deploy", []) as Array:
+		var pt: Array = pt_v as Array
+		var code: String = str(rows[int(pt[1])]).substr(int(pt[0]), 1)
+		assert_true(bool((terrain[code] as Dictionary).get("concealment", false)), "部署格应在隐蔽地形")
+
+	# 撤离区全可通行
+	var ext: Array = lvl.get("extraction", []) as Array
+	assert_ge(float(ext.size()), 4.0, "撤离区 4~6 格")
+	for pt_v: Variant in ext:
+		var pt: Array = pt_v as Array
+		var code: String = str(rows[int(pt[1])]).substr(int(pt[0]), 1)
+		assert_true(bool((terrain[code] as Dictionary).get("passable", false)), "撤离格应可通行")
+
+	# 敌军与增援模板引用有效
+	for e_v: Variant in lvl.get("enemies", []) as Array:
+		var e: Dictionary = e_v as Dictionary
+		assert_has(units, str(e.get("template", "")), "敌军模板存在")
+	var reinf: Dictionary = lvl.get("reinforcement", {}) as Dictionary
+	for tpl_v: Variant in reinf.get("composition", []) as Array:
+		assert_has(units, str(tpl_v), "增援模板存在")
+
+	# 轻型战利品引用有效
+	for l_v: Variant in lvl.get("loot", []) as Array:
+		var l: Dictionary = l_v as Dictionary
+		assert_has(items, str(l.get("item", "")), "战利品在 items.json 中")
+
+	# 默认编制引用有效
+	var roster: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster_default.json"))
+	assert_true(roster is Array and (roster as Array).size() == 4, "默认编制应为 4 个单位")
+	for u_v: Variant in roster as Array:
+		assert_has(units, str((u_v as Dictionary).get("template", "")), "默认编制模板存在")
