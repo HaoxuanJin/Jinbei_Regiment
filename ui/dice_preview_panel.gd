@@ -25,7 +25,8 @@ var _btn_cancel: Button
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(360, 0)
+	custom_minimum_size = Vector2(365, 0)
+	size_flags_horizontal = Control.SIZE_FILL
 	var sb: StyleBoxFlat = ViewSettings.make_box(Color(0.11, 0.085, 0.065, 0.97), ViewSettings.COL_BORDER, 1, 4)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
@@ -33,15 +34,19 @@ func _ready() -> void:
 	sb.content_margin_bottom = 8
 	add_theme_stylebox_override("panel", sb)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 5)
 	add_child(vb)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 18)
+	_title.add_theme_font_size_override("font_size", 16)
 	_title.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title.custom_minimum_size = Vector2(335, 0)
 	vb.add_child(_title)
 	_sub = Label.new()
 	_sub.add_theme_font_size_override("font_size", 13)
 	_sub.add_theme_color_override("font_color", ViewSettings.COL_DIM)
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub.custom_minimum_size = Vector2(335, 0)
 	vb.add_child(_sub)
 	vb.add_child(HSeparator.new())
 	var m_hdr: HBoxContainer = HBoxContainer.new()
@@ -110,6 +115,7 @@ func show_preview(order_label: String, attacker_name: String, target_name: Strin
 			var k: Label = Label.new()
 			k.text = "  " + String(m.get("label", ""))
 			k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			k.clip_text = true
 			k.add_theme_font_size_override("font_size", 13)
 			var val: int = int(m.get("value", 0))
 			var v: Label = Label.new()

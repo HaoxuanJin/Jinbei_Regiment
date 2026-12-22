@@ -966,7 +966,10 @@ func _show_settlement() -> void:
 	var report: BattleSettlementReport = sim.build_settlement_report()
 	var saved: String = report.save_to_user()
 	var labels: Dictionary = {}
+	var unames: Dictionary = {}
 	var state: BattleState = sim.get_state()
 	for oid: Variant in state.objectives.keys():
 		labels[oid] = String(state.objectives[oid].get("label", str(oid)))
-	hud.settlement.show_report(report, labels, saved)
+	for uid: StringName in state.units.keys():
+		unames[String(uid)] = (state.units[uid] as UnitState).name
+	hud.settlement.show_report(report, labels, saved, unames)

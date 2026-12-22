@@ -120,10 +120,10 @@ func _ready() -> void:
 	visible = false
 
 
-func show_report(report: BattleSettlementReport, objective_labels: Dictionary, saved_path: String = "") -> void:
+func show_report(report: BattleSettlementReport, objective_labels: Dictionary, saved_path: String = "", all_unit_names: Dictionary = {}) -> void:
 	visible = true
 	_load_item_names()
-	_unit_names.clear()
+	_unit_names = all_unit_names.duplicate()
 	for u0: Variant in report.units:
 		if u0 is Dictionary:
 			_unit_names[str((u0 as Dictionary).get("id", ""))] = str((u0 as Dictionary).get("name", ""))

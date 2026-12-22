@@ -98,9 +98,12 @@ func _apply_mode(bc: BattleController) -> void:
 			_play_to_end(bc)
 			var rep: BattleSettlementReport = bc.sim.build_settlement_report()
 			var labels: Dictionary = {}
+			var unames: Dictionary = {}
 			for oid: Variant in state.objectives.keys():
 				labels[oid] = str(state.objectives[oid].get("label", str(oid)))
-			bc.hud.settlement.show_report(rep, labels, "user://reports/preview.json")
+			for uid: StringName in state.units.keys():
+				unames[String(uid)] = (state.units[uid] as UnitState).name
+			bc.hud.settlement.show_report(rep, labels, "user://reports/preview.json", unames)
 		"settings":
 			bc.hud.settings_modal.visible = true
 		"drag":
