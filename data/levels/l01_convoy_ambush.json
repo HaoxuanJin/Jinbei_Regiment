@@ -1,0 +1,84 @@
+{
+	"id": "l01_convoy_ambush",
+	"name": "伏击日军公路运输队与拔除炮楼",
+	"briefing": "民国二十八年秋，晋西北。日军一支公路运输队将经塬下公路东运九二式步兵炮与粮弹，东段高地上的砖石炮楼可以火力封锁公路。我部已在公路北侧沟壑与高粱地设伏：歼灭车队，夺炮，拖进西北山口撤离。日军摩托化增援随时可能从东端公路赶到。",
+	"width": 14,
+	"height": 10,
+	"coords": "odd-r offset [col,row]; row 0 = 北; col 0 = 西",
+	"terrain": [
+		"HHLWWSSLLGLHHW",
+		"HLLGSSLLGGVVHL",
+		"WLGGSLSGGSVLLL",
+		"SLGSSGGSGLLWLS",
+		"SLSGGSGGSSLWHL",
+		"LLSGSGSGGLLHHL",
+		"RRRRRRRRRLLHBH",
+		"LLSVVLLSRRRRRR",
+		"SLLVLLSLLSHLSL",
+		"LWWLLSSLLLLLSS"
+	],
+	"elevation_overrides": [
+		{"at": [12, 6], "elevation": 1, "note": "炮楼建在高地上"}
+	],
+	"player_deploy": [
+		[5, 5], [7, 5], [6, 4], [4, 4],
+		[3, 4], [8, 5], [7, 4], [3, 5]
+	],
+	"deploy_note": "前 4 格为默认部署（按 BaseSupportContext.units 顺序：一营一连、一营二连、大刀突击连、重机枪排）；其余为可选部署格",
+	"extraction": [
+		[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]
+	],
+	"turn_limit": 14,
+	"convoy_speed": 3,
+	"convoy_speed_note": "未惊动时车队每个敌方阶段沿 convoy_route 前进的格数（可选字段；缺省则按单位 mp）",
+	"reinforcement": {
+		"base_round": 9,
+		"warn_ahead": 3,
+		"min_warn_ahead": 2,
+		"earliest_round": 5,
+		"thresholds": [4, 8, 12],
+		"entry": [[13, 7], [13, 8]],
+		"composition": ["jp_motor_squad", "jp_motor_squad"]
+	},
+	"enemies": [
+		{"id": "convoy_moto", "template": "jp_sidecar", "at": [2, 6], "role": "convoy"},
+		{"id": "truck_gun", "template": "jp_truck_gun", "at": [1, 6], "role": "convoy"},
+		{"id": "truck_supply", "template": "jp_truck_supply", "at": [0, 6], "role": "convoy"},
+		{"id": "escort_1", "template": "jp_escort_squad", "at": [1, 7], "role": "escort"},
+		{"id": "blockhouse", "template": "jp_blockhouse", "at": [12, 6], "role": "static"}
+	],
+	"convoy_route": [
+		[0, 6], [1, 6], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6],
+		[8, 7], [9, 7], [10, 7], [11, 7], [12, 7], [13, 7]
+	],
+	"convoy_exit_note": "车队单位位于 convoy_route 末格 [13,7] 后再前进 = 从东边缘出图 = 主目标失败",
+	"loot": [
+		{"item": "medicine", "at": [4, 7]},
+		{"item": "field_map", "at": [10, 1]}
+	],
+	"objectives": [
+		{
+			"id": "capture_gun",
+			"kind": "primary",
+			"label": "歼灭车队，缴获九二式步兵炮并由步兵连拖至撤离区撤出",
+			"source": "truck_gun",
+			"asset": "type92_gun",
+			"count": 1
+		},
+		{
+			"id": "destroy_blockhouse",
+			"kind": "secondary",
+			"label": "拔除东段高地砖石炮楼",
+			"target": "blockhouse",
+			"drop": "codebook"
+		},
+		{
+			"id": "extract_supplies",
+			"kind": "secondary",
+			"label": "击毁粮弹卡车，拖回粮弹箱（每箱计 1）",
+			"source": "truck_supply",
+			"asset": "supply_crate",
+			"count": 2
+		}
+	]
+}

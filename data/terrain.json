@@ -1,0 +1,85 @@
+{
+	"L": {
+		"name": "黄土塬地",
+		"move_cost": 1.0,
+		"cover": 0,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": true,
+		"view": {"color": "#c8a66b", "height": 0.30, "decor": "loess"}
+	},
+	"S": {
+		"name": "高粱地",
+		"move_cost": 2.0,
+		"cover": -1,
+		"blocks_los": true,
+		"los_note": "可看进不可看穿：作为首尾格不阻挡，作为中间格阻挡",
+		"concealment": true,
+		"elevation": 0,
+		"passable": true,
+		"view": {"color": "#8f7a2e", "height": 0.30, "decor": "sorghum"}
+	},
+	"G": {
+		"name": "暗沟河谷",
+		"move_cost": 2.0,
+		"cover": -2,
+		"blocks_los": false,
+		"concealment": true,
+		"elevation": -1,
+		"passable": true,
+		"view": {"color": "#7d6a4a", "height": 0.12, "decor": "gully"}
+	},
+	"V": {
+		"name": "土坯村院",
+		"move_cost": 2.0,
+		"cover": -2,
+		"blocks_los": true,
+		"concealment": true,
+		"elevation": 0,
+		"passable": true,
+		"view": {"color": "#a98d63", "height": 0.32, "decor": "adobe"}
+	},
+	"H": {
+		"name": "高地",
+		"move_cost": 2.0,
+		"cover": -1,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 1,
+		"passable": true,
+		"view": {"color": "#b08a55", "height": 0.62, "decor": "ridge"}
+	},
+	"R": {
+		"name": "公路",
+		"move_cost": 1.0,
+		"road_move_cost": 0.5,
+		"cover": 0,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": true,
+		"view": {"color": "#9c8b74", "height": 0.28, "decor": "road_ruts"}
+	},
+	"B": {
+		"name": "砖石炮楼",
+		"move_cost": 99.0,
+		"cover": -3,
+		"blocks_los": true,
+		"concealment": false,
+		"elevation": 0,
+		"passable": false,
+		"destroyed_to": "V",
+		"view": {"color": "#6e6a64", "height": 0.62, "decor": "blockhouse"}
+	},
+	"W": {
+		"name": "河/陡崖",
+		"move_cost": 99.0,
+		"cover": 0,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": false,
+		"view": {"color": "#4f6470", "height": 0.05, "decor": "cliff_water"}
+	}
+}

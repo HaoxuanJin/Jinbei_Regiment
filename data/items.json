@@ -1,0 +1,16 @@
+{
+	"type92_gun": {"name": "九二式步兵炮", "weight": "heavy", "draggable_by_tags": ["infantry_company"], "score": 10, "view": {"piece": "gun"}},
+	"supply_crate": {"name": "粮弹箱", "weight": "heavy", "draggable_by_tags": ["infantry_company"], "score": 3, "view": {"piece": "crate"}},
+	"codebook": {"name": "密码本", "weight": "light", "score": 4, "view": {"piece": "book"}},
+	"field_map": {"name": "作战地图", "weight": "light", "score": 2, "view": {"piece": "map"}},
+	"medicine": {"name": "药品", "weight": "light", "score": 2, "view": {"piece": "medkit"}},
+	"light_arms": {"name": "轻武器", "weight": "light", "score": 1, "view": {"piece": "rifles"}},
+	"arisaka_rifle": {"name": "三八式步枪", "weight": "equipment", "score": 1},
+	"type11_lmg": {"name": "歪把子轻机枪", "weight": "equipment", "score": 3},
+	"type89_discharger": {"name": "掷弹筒", "weight": "equipment", "score": 3},
+	"radio_set": {"name": "电台", "weight": "equipment", "score": 5},
+	"officer_sword": {"name": "佐官刀", "weight": "equipment", "score": 2},
+	"rifle_ammo": {"name": "步枪弹药", "weight": "equipment", "score": 1},
+	"grenades": {"name": "手榴弹", "weight": "equipment", "score": 1},
+	"binoculars": {"name": "望远镜", "weight": "equipment", "score": 2}
+}

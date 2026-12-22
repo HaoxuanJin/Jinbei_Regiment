@@ -1,0 +1,83 @@
+{
+	"bands": [
+		{"band": "miss", "label": "未命中", "min_total": -99, "damage_mult": 0.0, "supp": 0},
+		{"band": "suppress", "label": "压制", "min_total": 5, "damage_mult": 0.0, "supp": 3},
+		{"band": "hit", "label": "命中", "min_total": 7, "damage_mult": 2.0, "supp": 2},
+		{"band": "heavy", "label": "重创", "min_total": 10, "damage_mult": 4.0, "supp": 4},
+		{"band": "critical", "label": "大成功", "min_total": 12, "damage_mult": 6.0, "supp": 6, "bugle_splash_supp": 3}
+	],
+	"natural_12_band": "critical",
+	"natural_2_band": "miss",
+	"damage_rounding": "round_half_up",
+	"damage_rounding_note": "damage = round(damage_mult × order.damage_scale × firepower)；非未命中档且结果为 0 时不强制至 1",
+	"orders": {
+		"feint": {
+			"name": "佯攻牵制", "kind": "attack", "ap": 1, "ammo": 1, "range": 3, "alert": 1,
+			"damage_scale": 0.5, "supp_scale": 1.0, "supp_add": 2, "supp_add_on_miss": false,
+			"requires_tags": [], "forbid_dragging": false, "forbid_pinned": false,
+			"desc": "1 AP 低耗弹：伤害减半，额外 +2 压制，适合牵制炮楼射界。拖拽中唯一可用的攻击。"
+		},
+		"volley": {
+			"name": "精准齐射", "kind": "attack", "ap": 2, "ammo": 2, "range": 3, "alert": 2,
+			"damage_scale": 1.0, "supp_scale": 1.0, "supp_add": 0,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": false,
+			"desc": "2 AP：集中火力削减敌建制。"
+		},
+		"mg_suppress": {
+			"name": "机枪压制", "kind": "attack", "ap": 2, "ammo": 2, "range": 5, "alert": 3,
+			"damage_scale": 0.5, "supp_scale": 1.5, "supp_add": 0,
+			"requires_tags": ["mg"], "forbid_dragging": true, "forbid_pinned": false,
+			"desc": "2 AP 仅机枪：伤害减半、压制 ×1.5，远距离打满敌压制条。"
+		},
+		"ambush": {
+			"name": "沟壑奇袭", "kind": "attack", "ap": 2, "ammo": 1, "range": 2, "alert": 1,
+			"damage_scale": 1.0, "supp_scale": 1.0, "supp_add": 0,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": false,
+			"requires_concealed_terrain": true, "requires_unfired": true,
+			"desc": "2 AP：自身在隐蔽地形且本局尚未开火时发动，享受伏击首击加成。"
+		},
+		"melee": {
+			"name": "手榴弹突袭+白刃", "kind": "attack", "ap": 2, "ammo": 0, "range": 1, "alert": 1,
+			"damage_scale": 1.5, "supp_scale": 1.0, "supp_add": 0,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": true,
+			"ignores_cover": true, "counter_band": "hit",
+			"desc": "2 AP 零耗弹：贴脸肉搏，伤害 ×1.5，不吃掩护，但对方以命中档反击。对炮楼 −1。"
+		},
+		"grenadier": {
+			"name": "掷弹筒压制", "kind": "attack", "ap": 2, "ammo": 1, "range": 4, "alert": 0,
+			"damage_scale": 0.5, "supp_scale": 1.0, "supp_add": 1,
+			"requires_tags": ["grenadier"], "forbid_dragging": true, "forbid_pinned": false,
+			"indirect": true, "splash_adjacent_supp": 2,
+			"optional": true,
+			"desc": "日军专用（可选实现）：曲射无需视线，伤害减半；目标相邻的其他同阵营单位各 +2 压制。sim 未实现时 AI 可退化为 volley。"
+		},
+		"move": {"name": "移动", "kind": "move", "ap": 1, "ammo": 0, "alert": 0, "forbid_pinned": true},
+		"drag_attach": {"name": "挂钩拖拽", "kind": "drag", "ap": 1, "ammo": 0, "alert": 0, "requires_can_drag": true, "forbid_pinned": true, "max_distance": 1},
+		"drag_release": {"name": "放下", "kind": "drag", "ap": 1, "ammo": 0, "alert": 0},
+		"extract": {"name": "撤离", "kind": "extract", "ap": 1, "ammo": 0, "alert": 0, "forbid_pinned": true},
+		"hold": {"name": "待命", "kind": "hold", "ap": -1, "ap_note": "消耗全部剩余 AP", "ammo": 0, "alert": 0}
+	},
+	"modifiers": {
+		"high_ground": {"value": 1, "label": "高地俯射"},
+		"flank_per_unit": {"value": 1, "max": 2, "label": "多面夹击"},
+		"ambush_first_strike": {"value": 2, "label": "伏击隐蔽首击"},
+		"attacker_suppressed": {"value": -1, "threshold": 5, "label": "自身被压制"},
+		"dragging": {"value": -1, "label": "拖拽中"},
+		"veterancy": {"value": 1, "threshold": 2, "label": "老兵"},
+		"enemy_accuracy": {"value": 1, "label": "日军精度"},
+		"long_range": {"value": -1, "label": "远距离", "rule": "distance > range / 2.0"},
+		"melee_vs_blockhouse": {"value": -1, "label": "强攻炮楼"},
+		"cover_label": "目标地形掩护"
+	},
+	"rules": {
+		"ap_per_unit": 2,
+		"supp_max": 10,
+		"pin_threshold": 10,
+		"supp_recovery_default": 3,
+		"kill_ammo_refill": 2,
+		"ammo_cap_bonus": 2,
+		"drag_mp_divisor": 2,
+		"drag_mp_min": 1,
+		"firepower_divisor": 20.0
+	}
+}
