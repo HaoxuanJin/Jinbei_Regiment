@@ -35,12 +35,19 @@ const THUMB_SLUGS: Dictionary = {
 	&"inf_company": "eighth_route_infantry",
 	&"sword_company": "dadao_assault",
 	&"mg_platoon": "hmg_team",
+	&"jp_escort_squad": "jp_infantry_squad",
+	&"jp_motor_squad": "jp_infantry_squad",
+	&"jp_truck_supply": "jp_supply_truck",
+	&"jp_truck_gun": "type92_infantry_gun",
+	&"jp_sidecar": "jp_sidecar_moto",
+	&"jp_blockhouse": "jp_brick_blockhouse",
 	&"jp_infantry": "jp_infantry_squad",
 	&"jp_truck": "jp_supply_truck",
 	&"jp_moto": "jp_sidecar_moto",
 	&"jp_gun": "type92_infantry_gun",
 	&"jp_tower": "jp_brick_blockhouse",
 	&"supply_crate": "supply_ammo_crate",
+	&"type92_gun": "type92_infantry_gun",
 }
 
 static var _portrait_cache: Dictionary = {}

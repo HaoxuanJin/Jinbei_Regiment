@@ -264,6 +264,8 @@ func _format_event(ev: Variant) -> String:
 			return "[color=#a82820]【生擒俘虏】%s 审获情报[/color]" % str(_unit_names.get(up, up))
 		"straggler_rallied":
 			var ur2: String = str(d.get("unit", ""))
+			if ur2 == "":
+				return "[color=#1e5c2a]【收拢归建】失散人员自行归建[/color]"
 			return "[color=#1e5c2a]【收拢归建】%s 收拢失散兵[/color]" % str(_unit_names.get(ur2, ur2))
 		"extraction_opened":
 			return "[color=#1e5c2a]西北撤离区开放[/color]"

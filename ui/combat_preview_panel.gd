@@ -195,8 +195,8 @@ func show_preview_vs(order_label: String, att: UnitState, tgt: UnitState, previe
 		_def_pips.set_steps(tgt.steps, tgt.faction, 14.0, true)
 	var b_sign: String = "+" if preview.base_odds >= 0.0 else ""
 	var n_sign: String = "+" if preview.net_odds >= 0.0 else ""
-	_power_lb.text = "%s（%.0fAP/%d弹） | 战力 %.1f vs %.1f | 净优势 %s%.1f" % [
-		order_label, float(preview.ap_cost), preview.ammo_cost, preview.atk_effective, preview.def_effective, n_sign, preview.net_odds
+	_power_lb.text = "%s（%sAP/%d弹） | 战力 %.1f vs %.1f | 净优势 %s%.1f" % [
+		order_label, UnitCard.fmt_ap(preview.ap_cost), preview.ammo_cost, preview.atk_effective, preview.def_effective, n_sign, preview.net_odds
 	]
 	_odds_bar.value = clampf(preview.net_odds, -5.0, 6.0)
 	var bar_col: Color = UiTheme.ALERT_RED if preview.net_odds < -0.5 else (UiTheme.BRONZE_GOLD if preview.net_odds < 1.2 else UiTheme.ARMY_GREEN)

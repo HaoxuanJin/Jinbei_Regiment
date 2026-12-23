@@ -37,6 +37,7 @@ var _flash_t: float = 0.0
 var _shake_t: float = 0.0
 var _sel_t: float = 0.0
 var _lift_tween: Tween
+var _lunge_tween: Tween
 var selected: bool = false
 var destroyed: bool = false
 
@@ -118,7 +119,7 @@ func _build() -> void:
 
 ## 同步步兵多兵人战术班组（与 UnitState.steps 1:1 联动）
 func sync_steps(steps: Array) -> void:
-	if not is_squad or destroyed:
+	if not is_squad or destroyed or steps.is_empty():
 		return
 	var need_rebuild: bool = steps.size() != _squad_kinds.size()
 	if not need_rebuild:
@@ -293,7 +294,7 @@ func anim_overwatch_sweep(speed: float = 1.0) -> void:
 		return
 	var orig_y: float = _visual_root.rotation.y
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(maxf(speed, 0.1))
 	tw.tween_property(_visual_root, "rotation:y", orig_y + 0.55, 0.16).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_visual_root, "rotation:y", orig_y - 0.55, 0.24).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_visual_root, "rotation:y", orig_y, 0.14).set_trans(Tween.TRANS_SINE)
@@ -320,7 +321,7 @@ func anim_recoil(dir: Vector3, speed: float = 1.0) -> void:
 	var back: Vector3 = -dir.normalized() * 0.14
 	back.y = 0.0
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(maxf(speed, 0.1))
 	tw.tween_property(_visual_root, "position", back, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_visual_root, "position", Vector3.ZERO, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -333,16 +334,23 @@ func anim_hit_shake() -> void:
 func anim_melee_lunge(target_world: Vector3, speed: float = 1.0) -> void:
 	if not is_inside_tree():
 		return
+	cancel_lunge()
 	var orig: Vector3 = position
 	var dir: Vector3 = (target_world - orig).normalized()
 	var windup: Vector3 = orig - dir * 0.22
 	var impact: Vector3 = orig.lerp(target_world, 0.68) + Vector3(0, 0.16, 0)
-	var tw: Tween = create_tween()
-	tw.set_speed_scale(maxf(speed, 0.1))
-	tw.tween_property(self, "position", windup, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(self, "position", impact, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-	tw.tween_property(self, "position", orig, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await tw.finished
+	_lunge_tween = create_tween()
+	_lunge_tween.set_speed_scale(maxf(speed, 0.1))
+	_lunge_tween.tween_property(self, "position", windup, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_property(self, "position", impact, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	_lunge_tween.tween_property(self, "position", orig, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await _lunge_tween.finished
+
+
+func cancel_lunge() -> void:
+	if _lunge_tween and _lunge_tween.is_valid():
+		_lunge_tween.kill()
+	_lunge_tween = null
 
 
 func anim_retreat_stagger(target_world: Vector3, speed: float = 1.0) -> void:
@@ -374,6 +382,7 @@ func set_selected(v: bool) -> void:
 			_lift_tween.kill()
 		_lift_tween = create_tween()
 		if v:
+			_sel_t = 0.0
 			_sel.scale = Vector3.ONE * 0.45
 			_lift_tween.tween_property(_sel, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			_lift_tween.parallel().tween_property(_visual_root, "position:y", 0.05, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -409,8 +418,17 @@ func mark_destroyed() -> void:
 		if c is StaticBody3D:
 			c.queue_free()
 	if is_squad:
+		if _squad_nodes.is_empty():
+			var fall_n: int = clampi(start_strength / 20, 1, SQUAD_OFFSETS.size())
+			for i: int in fall_n:
+				var m_node: Node3D = _spawn_soldier_for_step(&"inf")
+				m_node.position = SQUAD_OFFSETS[i]
+				m_node.rotation_degrees.y = float((i * 19 - 22) % 35)
+				_squad_root.add_child(m_node)
+				_squad_nodes.append(m_node)
 		# 阵亡士兵倒地留痕
 		for sn: Node3D in _squad_nodes:
+			sn.scale = Vector3.ONE
 			sn.rotation.x = PI * 0.48
 			sn.position.y = 0.04
 	elif kind in ["truck", "motorcycle", "blockhouse"]:
@@ -451,7 +469,8 @@ func _process(delta: float) -> void:
 			_visual_root.position.z = 0.0
 	if selected:
 		_sel_t += delta
-		_sel.scale = Vector3.ONE * (1.0 + 0.05 * sin(_sel_t * 5.0))
+		if _lift_tween == null or not _lift_tween.is_valid():
+			_sel.scale = Vector3.ONE * (1.0 + 0.05 * sin(_sel_t * 5.0))
 	if _ow_ring and _ow_ring.visible:
 		_ow_ring.scale = Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.006))
 

@@ -122,14 +122,14 @@ func test_pinned_ammo_kill_refill_and_blockhouse_destruction() -> void:
 	for e: Dictionary in evs:
 		if str(e["type"]) == "unit_destroyed" and e["unit"] == &"blockhouse":
 			destroyed = true
-		if str(e["type"]) == "terrain_changed" and str(e["code"]) == "V":
+		if str(e["type"]) == "terrain_changed" and str(e["code"]) == "V_RUIN":
 			terrain_changed = true
 		if str(e["type"]) == "asset_spawned" and str(e["kind"]) == "codebook":
 			codebook_spawned = true
 		if str(e["type"]) == "reinforcement_delayed":
 			delayed = true
 	assert_true(destroyed, "blockhouse destroyed")
-	assert_true(terrain_changed, "blockhouse terrain B->V")
+	assert_true(terrain_changed, "blockhouse terrain B->V_RUIN")
 	assert_true(codebook_spawned, "blockhouse dropped codebook")
 	assert_true(delayed, "destroying blockhouse delayed reinforcement")
 	assert_eq(sim.get_state().next_reinforcement_round(), base_reinf + 1, "reinforcement delayed by +1")

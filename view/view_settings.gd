@@ -47,11 +47,11 @@ func _load() -> void:
 	var cf: ConfigFile = ConfigFile.new()
 	if cf.load(PATH) != OK:
 		return
-	master_volume = float(cf.get_value("audio", "master", master_volume))
-	sfx_volume = float(cf.get_value("audio", "sfx", sfx_volume))
-	anim_speed = float(cf.get_value("game", "anim_speed", anim_speed))
+	master_volume = clampf(float(cf.get_value("audio", "master", master_volume)), 0.0, 1.0)
+	sfx_volume = clampf(float(cf.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+	anim_speed = clampf(float(cf.get_value("game", "anim_speed", anim_speed)), 0.5, 4.0)
 	skip_enemy_dice = bool(cf.get_value("game", "skip_enemy_dice", skip_enemy_dice))
-	window_mode = int(cf.get_value("video", "window_mode", window_mode))
+	window_mode = clampi(int(cf.get_value("video", "window_mode", window_mode)), 0, 2)
 
 
 func save() -> void:
@@ -65,6 +65,10 @@ func save() -> void:
 
 
 func apply() -> void:
+	master_volume = clampf(master_volume, 0.0, 1.0)
+	sfx_volume = clampf(sfx_volume, 0.0, 1.0)
+	anim_speed = clampf(anim_speed, 0.5, 4.0)
+	window_mode = clampi(window_mode, 0, 2)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
 	var sfx: int = AudioServer.get_bus_index(&"SFX")
 	if sfx >= 0:

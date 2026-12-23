@@ -158,7 +158,7 @@
 		"orders": ["feint", "mg_suppress", "overwatch"],
 		"modifiers": [],
 		"suppression_recovery": 2,
-		"on_destroyed": {"terrain_to": "V", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
+		"on_destroyed": {"terrain_to": "V_RUIN", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
 		"view": {"piece": "blockhouse", "flag_color": "#e8e4d8"}
 	},
 	"jp_motor_squad": {

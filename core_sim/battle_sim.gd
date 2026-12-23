@@ -1089,9 +1089,11 @@ func _trigger_overwatch_shot(shooter: UnitState, target: UnitState) -> bool:
 	intercept_od["supp_add"] = 0
 	intercept_od["has_counter"] = false
 	var start_hex: Vector2i = target.hex
+	var ow_ev: Dictionary = {"type": "overwatch_fired", "shooter": shooter.id, "target": target.id, "interrupted": false}
+	_emit(ow_ev)
 	_resolve_attack(shooter, ord_id, target, intercept_od, true, ammo_cost)
 	var interrupted: bool = not target.is_active() or target.pinned or target.hex != start_hex
-	_emit({"type": "overwatch_fired", "shooter": shooter.id, "target": target.id, "interrupted": interrupted})
+	ow_ev["interrupted"] = interrupted
 	return interrupted
 
 

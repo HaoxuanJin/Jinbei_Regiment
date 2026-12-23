@@ -83,6 +83,20 @@ func _ready() -> void:
 	btns.add_child(cancel)
 	btns.add_child(ok)
 	vb.add_child(btns)
+	visibility_changed.connect(func() -> void:
+		if visible:
+			sync_from_settings()
+	)
+
+
+func sync_from_settings() -> void:
+	if _master == null:
+		return
+	_master.value = clampf(ViewSettings.master_volume, 0.0, 1.0)
+	_sfx.value = clampf(ViewSettings.sfx_volume, 0.0, 1.0)
+	_speed.selected = 0 if ViewSettings.anim_speed < 1.5 else (1 if ViewSettings.anim_speed < 3.0 else 2)
+	_win.selected = clampi(ViewSettings.window_mode, 0, 2)
+	_skip_enemy.button_pressed = ViewSettings.skip_enemy_dice
 
 
 func _slider_row(parent: VBoxContainer, label: String, val: float) -> HSlider:

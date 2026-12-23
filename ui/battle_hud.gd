@@ -74,6 +74,7 @@ var _hotkey_orders: Array[StringName] = []
 var _banner_tween: Tween
 var _end_turn_pulse: bool = false
 var _pulse_t: float = 0.0
+var _alert_thresholds: Array[int] = [4, 8, 12]
 
 
 func _ready() -> void:
@@ -106,6 +107,13 @@ func _ready() -> void:
 	_withdraw_dialog.cancel_button_text = "继续作战"
 	_withdraw_dialog.confirmed.connect(func() -> void: withdraw_all_confirmed.emit())
 	root.add_child(_withdraw_dialog)
+	if not ViewSettings.changed.is_connected(_on_view_settings_changed):
+		ViewSettings.changed.connect(_on_view_settings_changed)
+
+
+func _on_view_settings_changed() -> void:
+	if btn_speed != null:
+		btn_speed.text = _speed_text()
 
 
 func _process(delta: float) -> void:
@@ -131,7 +139,7 @@ func _build_top_center_strip(root: Control) -> void:
 	hb.add_theme_constant_override("separation", 18)
 	strip.add_child(hb)
 	alert_lb = Label.new()
-	alert_lb.text = "警戒 0/6"
+	alert_lb.text = "警戒 0（下档 4）"
 	alert_lb.add_theme_font_size_override("font_size", 13)
 	alert_lb.add_theme_color_override("font_color", ViewSettings.COL_GREEN)
 	hb.add_child(alert_lb)
@@ -497,11 +505,29 @@ func toggle_log_drawer() -> void:
 		btn_log.button_pressed = not btn_log.button_pressed
 
 
-func set_alert(val: int) -> void:
+func set_alert(val: int, thresholds: Array[int] = []) -> void:
+	if not thresholds.is_empty():
+		_alert_thresholds = thresholds.duplicate()
+		_alert_thresholds.sort()
 	if alert_lb == null:
 		return
-	alert_lb.text = "警戒 %d/6" % val
-	alert_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if val >= 5 else (UiTheme.BRONZE_GOLD if val >= 3 else ViewSettings.COL_GREEN))
+	var th: Array[int] = _alert_thresholds
+	if th.is_empty():
+		alert_lb.text = "警戒 %d" % val
+		alert_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if val >= 8 else (UiTheme.BRONZE_GOLD if val >= 4 else ViewSettings.COL_GREEN))
+		return
+	var next_t: int = -1
+	for t: int in th:
+		if val < t:
+			next_t = t
+			break
+	if next_t > 0:
+		alert_lb.text = "警戒 %d（下档 %d）" % [val, next_t]
+	else:
+		alert_lb.text = "警戒 %d（满档）" % val
+	var warn_t: int = th[0]
+	var high_t: int = th[1] if th.size() >= 2 else th[0]
+	alert_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if val >= high_t else (UiTheme.BRONZE_GOLD if val >= warn_t else ViewSettings.COL_GREEN))
 
 
 func refresh_state(state: BattleState, selected_id: StringName, busy: bool, _can_undo: bool = false) -> void:
@@ -511,8 +537,12 @@ func refresh_state(state: BattleState, selected_id: StringName, busy: bool, _can
 	var ph_cn: Dictionary = {&"deployment": "布置阵地", &"player": "我方行动", &"enemy": "敌军行动", &"end": "回合结算", &"over": "战斗结束"}
 	phase_lb.text = str(ph_cn.get(state.phase, String(state.phase)))
 	phase_lb.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if is_deploy else (ViewSettings.COL_GREEN if state.phase == &"player" else UiTheme.ALERT_RED))
-	alert_lb.text = "警戒 %d/6" % state.alert
-	alert_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if state.alert >= 5 else (UiTheme.BRONZE_GOLD if state.alert >= 3 else ViewSettings.COL_GREEN))
+	var raw_th: Variant = state.reinforcement.get("thresholds", [4, 8, 12])
+	var th_arr: Array[int] = []
+	if raw_th is Array:
+		for tv: Variant in raw_th as Array:
+			th_arr.append(int(tv))
+	set_alert(state.alert, th_arr)
 	pow_lb.text = "俘虏 %d · 收拢 %d" % [state.pows_captured, state.stragglers_rallied]
 	pow_lb.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if state.pows_captured > 0 else UiTheme.TEXT_DIM)
 	var reinf_r: int = state.next_reinforcement_round()

@@ -5,10 +5,14 @@ extends Node3D
 var speed: float = 1.0
 
 
+func _safe_speed() -> float:
+	return maxf(speed, 0.1)
+
+
 func _later(sec: float) -> void:
 	if not is_inside_tree():
 		return
-	await get_tree().create_timer(sec / maxf(speed, 0.1)).timeout
+	await get_tree().create_timer(sec / _safe_speed()).timeout
 
 
 func muzzle_burst(from: Vector3, to: Vector3, shots: int, color: Color = Color(1.0, 0.75, 0.35)) -> void:
@@ -40,7 +44,7 @@ func _flash(p: Vector3, color: Color, life: float) -> void:
 	mi.position = p
 	add_child(mi)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(light, "light_energy", 0.0, life)
 	tw.parallel().tween_property(mi, "scale", Vector3.ONE * 1.8, life)
 	tw.tween_callback(light.queue_free)
@@ -58,7 +62,7 @@ func _tracer(from: Vector3, to: Vector3, color: Color) -> Tween:
 	if from.distance_to(to) > 0.01:
 		mi.look_at_from_position(from, to, Vector3.UP)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(mi, "position", to, 0.14)
 	tw.tween_callback(mi.queue_free)
 	return tw
@@ -83,7 +87,7 @@ func _particles(p: Vector3, amount: int, life: float, c0: Color, c1: Color, vel:
 	cp.explosiveness = 0.92
 	cp.amount = amount
 	cp.lifetime = life
-	cp.speed_scale = speed
+	cp.speed_scale = _safe_speed()
 	cp.direction = Vector3.UP
 	cp.spread = 70.0
 	cp.initial_velocity_min = vel * 0.4
@@ -129,7 +133,7 @@ func _shock_ring(p: Vector3, color: Color, radius: float, life: float) -> void:
 	mi.scale = Vector3(0.1, 0.1, 0.1)
 	add_child(mi)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(mi, "scale", Vector3(radius, 0.4, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.parallel().tween_property(m, "albedo_color:a", 0.0, life)
 	tw.tween_callback(mi.queue_free)
@@ -147,7 +151,7 @@ func bugle(p: Vector3, splash: Array[Vector3]) -> void:
 	light.position = p + Vector3(0, 1.0, 0)
 	add_child(light)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(light, "light_energy", 0.0, 1.2)
 	tw.tween_callback(light.queue_free)
 	popup(p + Vector3(0, 1.4, 0), "冲锋号震慑！", Color(1.0, 0.82, 0.3), 84, 1.8)
@@ -165,7 +169,7 @@ func bugle(p: Vector3, splash: Array[Vector3]) -> void:
 	col.position = p + Vector3(0, 2.0, 0)
 	add_child(col)
 	var tw2: Tween = create_tween()
-	tw2.set_speed_scale(speed)
+	tw2.set_speed_scale(_safe_speed())
 	tw2.tween_property(cmat, "albedo_color:a", 0.0, 1.4)
 	tw2.tween_callback(col.queue_free)
 	for s: Vector3 in splash:
@@ -187,7 +191,7 @@ func popup(p: Vector3, text: String, color: Color, size: int = 56, life: float =
 	lb.position = p
 	add_child(lb)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(lb, "position", p + Vector3(0, 0.7, 0), life).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(lb, "modulate:a", 0.0, life).set_delay(life * 0.5)
 	tw.tween_callback(lb.queue_free)
@@ -259,7 +263,7 @@ func projectile_arc(from: Vector3, to: Vector3, arc_height: float = 1.6) -> void
 	var p1: Vector3 = to + Vector3(0, 0.15, 0)
 	var dur: float = 0.36
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_method(func(t: float) -> void:
 		var pos: Vector3 = p0.lerp(p1, t)
 		pos.y += 4.0 * arc_height * t * (1.0 - t)
@@ -297,7 +301,7 @@ func slash_arc(p: Vector3, dir: Vector3) -> void:
 	mi.scale = Vector3(0.4, 1.0, 0.4)
 	add_child(mi)
 	var tw: Tween = create_tween()
-	tw.set_speed_scale(speed)
+	tw.set_speed_scale(_safe_speed())
 	tw.tween_property(mi, "scale", Vector3(1.25, 1.0, 1.25), 0.16).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.22)
 	tw.tween_callback(mi.queue_free)

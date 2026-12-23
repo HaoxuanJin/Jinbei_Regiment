@@ -14,8 +14,14 @@ var _level_data: Dictionary = {}
 func _ready() -> void:
 	Sfx.reset()
 	Sfx.host = self
+	if not ViewSettings.changed.is_connected(_on_settings_changed):
+		ViewSettings.changed.connect(_on_settings_changed)
 	_build_bg()
 	_build_ui()
+
+
+func _on_settings_changed() -> void:
+	Sfx.sync_volume()
 
 
 func _build_bg() -> void:

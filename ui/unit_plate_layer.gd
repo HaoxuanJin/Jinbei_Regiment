@@ -145,16 +145,21 @@ func _draw_mini_nato(c: Control, tpl: StringName) -> void:
 		&"sword_company":
 			c.draw_line(Vector2(2, h - 2), Vector2(w - 2, 2), col, 1.4)
 			c.draw_circle(Vector2(w * 0.5, h * 0.5), 2.0, col)
-		&"jp_truck", &"jp_moto":
+		&"jp_truck_supply", &"jp_sidecar", &"jp_truck", &"jp_moto":
 			c.draw_circle(Vector2(4, h - 3), 1.8, col)
 			c.draw_circle(Vector2(w - 4, h - 3), 1.8, col)
 			c.draw_line(Vector2(2, h * 0.45), Vector2(w - 2, h * 0.45), col, 1.2)
-		&"jp_gun":
-			c.draw_circle(Vector2(w * 0.5, h * 0.5), 2.6, col)
-		&"jp_tower":
+		&"jp_truck_gun", &"jp_gun":
+			c.draw_circle(Vector2(w * 0.5, h * 0.5), 2.4, col)
+		&"jp_blockhouse", &"jp_tower":
 			c.draw_rect(Rect2(4, 3, w - 8, h - 5), col, true)
+		&"jp_motor_squad":
+			c.draw_line(Vector2(2, 2), Vector2(w - 2, h - 3), col, 1.0)
+			c.draw_line(Vector2(w - 2, 2), Vector2(2, h - 3), col, 1.0)
+			c.draw_circle(Vector2(4, h - 2), 1.3, col)
+			c.draw_circle(Vector2(w - 4, h - 2), 1.3, col)
 		_:
-			# 标准步兵交叉 X
+			# 标准步兵交叉 X（含 inf_company / jp_escort_squad）
 			c.draw_line(Vector2(2, 2), Vector2(w - 2, h - 2), col, 1.1)
 			c.draw_line(Vector2(w - 2, 2), Vector2(2, h - 2), col, 1.1)
 

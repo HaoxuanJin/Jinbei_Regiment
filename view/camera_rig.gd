@@ -12,7 +12,13 @@ var bounds_min: Vector3 = Vector3(-12, 0, -9)
 var bounds_max: Vector3 = Vector3(12, 0, 9)
 var min_dist: float = 6.0
 var max_dist: float = 34.0
-var input_enabled: bool = true
+var input_enabled: bool = true:
+	set(v):
+		input_enabled = v
+		if not v:
+			_rmb_down = false
+			_drag_pan = false
+			_drag_rot = false
 var auto_orbit: float = 0.0
 
 var _t_focus: Vector3 = Vector3.ZERO
@@ -52,8 +58,11 @@ func set_view(p_focus: Vector3, p_yaw: float, p_pitch_deg: float, p_dist: float,
 		_apply()
 
 
-func look_at_point(p: Vector3) -> void:
+func look_at_point(p: Vector3, snap: bool = false) -> void:
 	_t_focus = Vector3(p.x, 0, p.z).clamp(bounds_min, bounds_max)
+	if snap:
+		focus = _t_focus
+		_apply()
 
 
 ## 叠加相机震动（trauma 0..1，平方衰减，步枪 ~0.18、机枪 ~0.3、爆炸/冲锋号 ~0.65）

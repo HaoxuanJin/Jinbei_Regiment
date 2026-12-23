@@ -54,9 +54,19 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if cam_rig != null:
+		cam_rig.input_enabled = not _is_modal_open()
 	if sim != null and hud != null and cam_rig != null:
 		if hud.plate_layer != null:
 			hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
+
+
+func _is_modal_open() -> bool:
+	if hud == null:
+		return false
+	return (hud.settings_modal != null and hud.settings_modal.visible) \
+		or (hud.settlement != null and hud.settlement.visible) \
+		or (hud._withdraw_dialog != null and hud._withdraw_dialog.visible)
 
 
 func _build_scene_nodes() -> void:
@@ -181,7 +191,7 @@ func _build_from_state(state: BattleState) -> void:
 	for aid: StringName in state.assets.keys():
 		var a: Dictionary = state.assets[aid]
 		var st_v: StringName = StringName(a.get("status", &"map"))
-		if st_v == &"map" or st_v == &"carried":
+		if st_v == &"map" or (st_v == &"carried" and bool(a.get("heavy", false))):
 			_spawn_asset_piece(aid, a)
 	_sync_all_pieces()
 
@@ -256,6 +266,7 @@ func _sync_all_pieces() -> void:
 		var u: UnitState = state.units[id]
 		if u.is_active():
 			var p: Piece = _spawn_unit_piece(u, state)
+			p.cancel_lunge()
 			p.hex = u.hex
 			p.position = board.hex_top(u.hex)
 			p.visible = true
@@ -274,7 +285,8 @@ func _sync_all_pieces() -> void:
 	for aid: StringName in state.assets.keys():
 		var a: Dictionary = state.assets[aid]
 		var st_v: StringName = StringName(a.get("status", &"map"))
-		if st_v == &"map" or st_v == &"carried":
+		var is_heavy: bool = bool(a.get("heavy", false))
+		if st_v == &"map" or (st_v == &"carried" and is_heavy):
 			var ap: Piece = _spawn_asset_piece(aid, a)
 			ap.visible = true
 			ap.hex = a.get("hex", Vector2i.ZERO)
@@ -288,7 +300,7 @@ func _sync_all_pieces() -> void:
 
 func _update_drag_line(aid: StringName, a: Dictionary) -> void:
 	var carrier: StringName = StringName(a.get("carried_by", &""))
-	if carrier == &"" or not unit_pieces.has(carrier) or not asset_pieces.has(aid):
+	if not bool(a.get("heavy", false)) or carrier == &"" or not unit_pieces.has(carrier) or not asset_pieces.has(aid):
 		_remove_drag_line(aid)
 		return
 	var line: MeshInstance3D
@@ -314,7 +326,7 @@ func _remove_drag_line(aid: StringName) -> void:
 # ------------------------------------------------------------ 输入、快捷键与拾取
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hud.settings_modal.visible or hud.settlement.visible:
+	if _is_modal_open():
 		return
 	if event.is_action_pressed(&"skip_anim") and busy:
 		_on_skip_pressed()
@@ -370,6 +382,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_cancel_action() -> void:
+	if busy or _is_modal_open():
+		return
 	if pending_target != &"":
 		_on_attack_cancelled()
 	elif inspected_enemy != &"":
@@ -715,6 +729,8 @@ func _find_legal_order(oid: StringName) -> Dictionary:
 
 
 func _on_unit_tab_selected(uid: StringName) -> void:
+	if busy:
+		return
 	Sfx.play(&"ui_select")
 	select_unit(uid)
 	if unit_pieces.has(uid):
@@ -785,7 +801,7 @@ func _open_attack_preview(uid: StringName, order_id: StringName, tid: StringName
 
 
 func _on_preview_order_switched(oid: StringName) -> void:
-	if selected_unit == &"" or pending_target == &"":
+	if busy or selected_unit == &"" or pending_target == &"":
 		return
 	Sfx.play(&"ui_click")
 	active_order = oid
@@ -859,11 +875,18 @@ func _on_end_turn_pressed() -> void:
 func _on_withdraw_all() -> void:
 	if busy:
 		return
+	hud.preview_panel.hide_preview()
+	hud.hide_hover_bubble()
+	pending_target = &""
+	pending_order = &""
 	_execute_cmd({"type": "withdraw_all"})
 
 
 func _on_skip_pressed() -> void:
 	_skip_requested = true
+	for p: Variant in unit_pieces.values():
+		if p is Piece and is_instance_valid(p):
+			(p as Piece).cancel_lunge()
 
 
 func _refresh_highlights() -> void:
@@ -1054,7 +1077,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				hud.push_log("[color=#e07060]— 敌军行动阶段 —[/color]")
 				if not _skip_requested:
 					hud.show_banner("敌军行动阶段", ViewSettings.COL_RED, 0.9)
-					await _wait(0.35)
+					await _wait(0.12 if ViewSettings.skip_enemy_dice else 0.35)
 		"unit_moved":
 			var uid: StringName = StringName(ev.get("unit", &""))
 			var path: Array = ev.get("path", [])
@@ -1093,10 +1116,13 @@ func _play_one_event(ev: Dictionary) -> void:
 					hud.show_banner("警戒拦截！", Color(1.0, 0.55, 0.15), 0.9)
 				fx.popup(psh.position + Vector3(0, 1.0, 0), "警戒拦截！", Color(1.0, 0.45, 0.15), 58, 1.2)
 			hud.push_log("[color=#ff8833]【警戒拦截】%s 开火拦截！[/color]" % _unit_name(sh))
+			if not _skip_requested:
+				await _wait(0.22)
 		"unit_entrenched":
-			Sfx.play(&"dig")
 			var uid_en: StringName = StringName(ev.get("unit", &""))
 			var act: bool = bool(ev.get("active", true))
+			if act:
+				Sfx.play(&"dig")
 			if unit_pieces.has(uid_en):
 				var pen: Piece = unit_pieces[uid_en]
 				pen.set_entrenched(act, not _skip_requested)
@@ -1124,21 +1150,24 @@ func _play_one_event(ev: Dictionary) -> void:
 			var rh: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
 			if board.has_hex(rh):
 				fx.popup(board.hex_top(rh) + Vector3(0, 1.0, 0), "收拢失散兵！", ViewSettings.COL_GREEN, 52, 1.3)
-			hud.push_log("[color=#70e070]【收拢归建】%s 收拢我方失散人员[/color]" % _unit_name(ur_id))
+			if ur_id == &"":
+				hud.push_log("[color=#70e070]【收拢归建】失散人员自行归建我方部队[/color]")
+			else:
+				hud.push_log("[color=#70e070]【收拢归建】%s 收拢我方失散人员[/color]" % _unit_name(ur_id))
 		"unit_damaged":
 			var uid2: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid2):
 				var p: Piece = unit_pieces[uid2]
 				p.anim_hit_shake()
 				var u: UnitState = state.get_unit(uid2)
-				if u != null:
+				if u != null and not u.steps.is_empty():
 					p.sync_steps(u.steps)
 		"unit_suppressed":
 			var uid3: StringName = StringName(ev.get("unit", &""))
 			var pinned: bool = bool(ev.get("pinned", false))
 			if unit_pieces.has(uid3):
 				var u3: UnitState = state.get_unit(uid3)
-				if u3 != null:
+				if u3 != null and not u3.steps.is_empty():
 					(unit_pieces[uid3] as Piece).sync_steps(u3.steps)
 				if pinned:
 					fx.popup((unit_pieces[uid3] as Piece).position + Vector3(0, 1.0, 0), "钉死！", Color(1.0, 0.35, 0.25), 54, 1.2)
@@ -1190,7 +1219,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				if not _skip_requested:
 					cam_rig.add_shake(0.32)
 					fx.terrain_collapse_fx(tp_w)
-				hud.push_log("[color=#bb9977]土坯村院受损化为废墟！[/color]")
+				hud.push_log("[color=#bb9977]建筑坍塌化为废墟！[/color]")
 		"reinforcement_delayed":
 			var arr_d: int = int(ev.get("arrive_round", 0))
 			hud.push_log("[color=#70e070]【战术反制】敌军增援被推迟至第 %d 回合！[/color]" % arr_d)
@@ -1206,6 +1235,10 @@ func _play_one_event(ev: Dictionary) -> void:
 		"loot_picked":
 			Sfx.play(&"loot")
 			var uid6: StringName = StringName(ev.get("unit", &""))
+			var aid6: StringName = StringName(ev.get("asset", &""))
+			if aid6 != &"" and asset_pieces.has(aid6):
+				(asset_pieces[aid6] as Piece).visible = false
+				_remove_drag_line(aid6)
 			hud.push_log("[color=#aadd88]%s 拾取战利品[/color]" % _unit_name(uid6))
 		"drag_started":
 			Sfx.play(&"drag_attach")
@@ -1295,19 +1328,22 @@ func _anim_move(uid: StringName, path: Array) -> void:
 		if dragged_piece != null:
 			dragged_piece.position = p.position - p.get_facing() * 0.48
 		return
-	if u != null and u.faction == &"enemy":
-		cam_rig.look_at_point(board.hex_top(HexUtil.from_array(path[path.size() - 1])))
+	var is_enemy: bool = (u != null and u.faction == &"enemy")
+	var fast_enemy: bool = is_enemy and ViewSettings.skip_enemy_dice
+	var move_speed: float = maxf(ViewSettings.anim_speed, 0.1) * (2.0 if fast_enemy else 1.0)
+	if is_enemy:
+		cam_rig.look_at_point(board.hex_top(HexUtil.from_array(path[path.size() - 1])), fast_enemy)
 	for i: int in range(1, path.size()):
 		var h: Vector2i = HexUtil.from_array(path[i])
 		var target: Vector3 = board.hex_top(h)
 		var start_p: Vector3 = p.position
 		var step_dir: Vector3 = target - start_p
-		await p.turn_toward(step_dir, 0.08, ViewSettings.anim_speed)
+		await p.turn_toward(step_dir, 0.08, move_speed)
 		var step_dur: float = 0.22 if is_vehicle else 0.24
 		var drag_start: Vector3 = dragged_piece.position if dragged_piece != null else Vector3.ZERO
 		var drag_end: Vector3 = target - step_dir.normalized() * 0.50 if step_dir.length_squared() > 1e-4 else target
 		var tw: Tween = create_tween()
-		tw.set_speed_scale(ViewSettings.anim_speed)
+		tw.set_speed_scale(move_speed)
 		tw.tween_method(func(t: float) -> void:
 			p.position = start_p.lerp(target, t)
 			if is_vehicle:
@@ -1369,9 +1405,12 @@ func _anim_attack(ev: Dictionary) -> void:
 		var ap: Piece = unit_pieces[att_id]
 		var tp: Piece = unit_pieces[tgt_id]
 		var dir: Vector3 = to_p - from_p
+		var att_u: UnitState = sim.get_state().get_unit(att_id)
+		var fast_enemy: bool = (att_u != null and att_u.faction == &"enemy" and ViewSettings.skip_enemy_dice)
+		var atk_speed: float = maxf(ViewSettings.anim_speed, 0.1) * (1.8 if fast_enemy else 1.0)
 		if not _skip_requested:
-			cam_rig.look_at_point((from_p + to_p) * 0.5)
-			await ap.turn_toward(dir, 0.12, ViewSettings.anim_speed)
+			cam_rig.look_at_point((from_p + to_p) * 0.5, fast_enemy)
+			await ap.turn_toward(dir, 0.12, atk_speed)
 			if order_id == &"melee":
 				# 白刃冲锋：蓄力前扑 + 弧形刀光 + 撞击顿帧
 				ap.anim_melee_lunge(to_p, ViewSettings.anim_speed)
