@@ -43,72 +43,93 @@
 	},
 	"orders": {
 		"feint": {
-			"name": "佯攻牵制", "kind": "attack", "ap": 2.0, "ammo": 1, "range": 3, "alert": 1,
+			"name": "佯攻牵制", "kind": "attack", "ap": 2.0, "ammo": 1, "range": 1, "alert": 1,
 			"attack_mult": 0.75, "damage_scale": 0.45, "supp_scale": 1.0, "supp_add": 1,
+			"has_counter": true, "counter_scale": 0.65,
 			"breaks_overwatch": true,
-			"requires_tags": [], "forbid_dragging": false, "allowed_when_pinned": true,
-			"desc": "2 AP 低耗弹：低伤稳压制，可打破目标警戒伏击。拖拽中唯一可用攻击。"
+			"requires_tags": [], "forbid_dragging": false, "forbid_pinned": false,
+			"desc": "2 AP · 1 弹 · 射程 1 格（近战会受敌轻度反击，目标钉死免反击）。低杀伤稳加压制，可立即打破目标警戒伏击；拖拽重型资产时唯一可用攻击。"
 		},
 		"volley": {
-			"name": "精准齐射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 3, "alert": 2,
+			"name": "精准齐射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 1, "alert": 2,
 			"attack_mult": 1.0, "damage_scale": 1.0, "supp_scale": 1.0, "supp_add": 0,
-			"requires_tags": [], "forbid_dragging": true, "allowed_when_pinned": false,
-			"desc": "3 AP：步兵主力火力，集中消灭并压制敌军步数。"
+			"has_counter": true, "counter_scale": 1.0,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": false,
+			"desc": "3 AP · 2 弹 · 射程 1 格（直接交火会触发敌方反击，目标钉死免反击）。步兵主力近距火力，建议先远程压制敌军再齐射收割。"
 		},
 		"mg_suppress": {
-			"name": "机枪火力覆盖", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 5, "alert": 3,
+			"name": "机枪火力覆盖", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 2, "alert": 3,
 			"attack_mult": 1.15, "damage_scale": 0.6, "supp_scale": 1.5, "supp_add": 1,
+			"has_counter": false, "counter_scale": 0.0,
 			"breaks_overwatch": true,
 			"requires_tags": [], "requires_active_step": "mg",
-			"forbid_dragging": true, "allowed_when_pinned": false,
-			"desc": "3 AP 需活跃[M]机枪兵牌：远距离高额压制，可打破敌方警戒伏击。"
+			"forbid_dragging": true, "forbid_pinned": false,
+			"desc": "3 AP · 2 弹 · 射程 2 格（远程火力 · 免反击）。需活跃[M]机枪兵牌，远距高额压制打空敌军步数并破除敌警戒伏击。"
 		},
 		"ambush": {
-			"name": "沟壑奇袭", "kind": "attack", "ap": 3.0, "ammo": 1, "range": 2, "alert": 1,
+			"name": "沟壑奇袭", "kind": "attack", "ap": 3.0, "ammo": 1, "range": 1, "alert": 1,
 			"attack_mult": 1.15, "damage_scale": 1.15, "supp_scale": 1.1, "supp_add": 1,
-			"requires_tags": [], "forbid_dragging": true, "allowed_when_pinned": false,
+			"has_counter": true, "counter_scale": 0.75,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": false,
 			"requires_concealed_terrain": true, "requires_unfired": true,
-			"desc": "3 AP：自身在隐蔽地形且未开火时发动，享有高额伏击战术偏移。"
+			"desc": "3 AP · 1 弹 · 射程 1 格（近距交火会受较轻反击，目标钉死免反击）。仅在隐蔽地形且本局尚未开火时可用，享 +2 伏击首击偏移。"
 		},
 		"melee": {
 			"name": "手榴弹+白刃", "kind": "attack", "ap": 3.0, "ammo": 0, "range": 1, "alert": 1,
 			"attack_mult": 1.25, "damage_scale": 1.35, "supp_scale": 1.0, "supp_add": 1,
-			"requires_tags": [], "forbid_dragging": true, "allowed_when_pinned": false,
-			"ignores_cover": true, "burns_sorghum": true, "has_counter": true,
-			"desc": "3 AP 零耗弹：近战肉搏，无视普通掩护（对炮楼 -1，有活跃[E]工兵则 +3 爆破）；目标按剩余有效步数反击。"
+			"has_counter": true, "counter_scale": 1.15,
+			"requires_tags": [], "forbid_dragging": true, "forbid_pinned": true,
+			"ignores_cover": true, "burns_sorghum": true, "has_counter_detail": true,
+			"desc": "3 AP · 0 弹 · 射程 1 格（肉搏必吃激烈反击，务先远程压制或钉死敌军再冲锋！）。无视普通地形防御，可引燃高粱地；活跃[E]工兵强攻炮楼享 +3 爆破偏移。"
 		},
 		"grenadier": {
-			"name": "迫击炮/掷弹筒曲射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 4, "alert": 2,
+			"name": "迫击炮/掷弹筒曲射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 2, "alert": 2,
 			"attack_mult": 0.9, "damage_scale": 0.75, "supp_scale": 1.2, "supp_add": 1,
+			"has_counter": false, "counter_scale": 0.0,
 			"requires_tags": [], "requires_active_step": "mortar",
-			"forbid_dragging": true, "allowed_when_pinned": false,
+			"forbid_dragging": true, "forbid_pinned": false,
 			"indirect": true, "burns_sorghum": true, "splash_adjacent_supp": 1,
-			"desc": "3 AP 需活跃[●]迫击炮/掷弹筒兵牌：曲射无视高粱/村院视线，相邻溅射压制并可引燃高粱地。"
+			"desc": "3 AP · 2 弹 · 射程 2 格（远程曲射 · 免反击）。需活跃[●]迫击炮/掷弹筒兵牌，无视高粱与村院视线，相邻敌军溅射压制并可引燃高粱地。"
 		},
 		"overwatch": {
 			"name": "警戒伏击", "kind": "overwatch", "ap": 2.0, "ammo": 0, "trigger_ammo": 1, "alert": 0,
 			"intercept_attack_mult": 0.9, "intercept_damage_scale": 0.8, "intercept_supp_scale": 1.1,
-			"forbid_dragging": true, "allowed_when_pinned": false,
-			"desc": "2 AP：进入警戒态至下回合开始，敌军在射程与视线内移动时立即拦截射击（耗 1 弹药）。"
+			"forbid_dragging": true, "forbid_pinned": true,
+			"desc": "2 AP · 触发耗 1 弹（拦截射击免反击）。监控默认武器射程（常规 1 格 / 机枪 2 格），敌军闯入射界立即开火拦截；遭佯攻/机枪压制或钉死会被打断。"
 		},
 		"entrench": {
 			"name": "构筑掩体", "kind": "entrench", "ap": 2.0, "ammo": 0, "alert": 0,
 			"allowed_terrains": ["L", "G", "S", "H"], "cover_bonus": -1,
-			"forbid_dragging": true, "allowed_when_pinned": false, "forbid_tags": ["vehicle", "static"],
-			"desc": "2 AP 仅步兵：在黄土/暗沟/高粱/高地掘壕，获【散兵坑】-1 掩护，移动后失效。"
+			"forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"],
+			"desc": "2 AP · 0 弹（仅步兵）。在黄土/暗沟/高粱/高地掘壕构筑散兵坑，额外获得「散兵坑防御 +1」（与地形防御叠加，移动后失效）。"
 		},
 		"sabotage_road": {
 			"name": "工兵破路", "kind": "sabotage_road", "ap": 2.0, "ammo": 0, "alert": 1,
 			"max_distance": 1, "target_terrain": "R", "result_terrain": "R_BROKEN",
 			"requires_active_step": "eng",
-			"forbid_dragging": true, "allowed_when_pinned": false, "forbid_tags": ["vehicle", "static"],
-			"desc": "2 AP 需活跃[E]工兵兵牌：将同格或相邻公路破坏为 R_BROKEN，阻断敌方车辆前进。"
+			"forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"],
+			"desc": "2 AP · 0 弹 · 需活跃[E]工兵兵牌。将同格或相邻公路破坏为被毁公路（敌方车辆无法通行；步兵通行 1.5 AP 且获防御 +1）。"
 		},
-		"move": {"name": "移动", "kind": "move", "ap": 0.0, "ammo": 0, "alert": 0, "allowed_when_pinned": false},
-		"drag_attach": {"name": "挂钩拖拽", "kind": "drag", "ap": 2.0, "ammo": 0, "alert": 0, "requires_can_drag": true, "allowed_when_pinned": false, "max_distance": 1},
-		"drag_release": {"name": "放下", "kind": "drag", "ap": 1.0, "ammo": 0, "alert": 0, "allowed_when_pinned": true},
-		"extract": {"name": "撤离", "kind": "extract", "ap": 2.0, "ammo": 0, "alert": 0, "allowed_when_pinned": false},
-		"hold": {"name": "待命休整", "kind": "hold", "ap": -1.0, "ap_note": "消耗全部剩余 AP；剩余 >=2 AP 额外回复 1 个被压制步数", "ammo": 0, "alert": 0, "allowed_when_pinned": true, "rest_min_ap": 2.0, "rest_extra_supp_recovery": 1}
+		"move": {
+			"name": "移动", "kind": "move", "ap": 0.0, "ammo": 0, "alert": 0, "forbid_pinned": true,
+			"desc": "按地形逐格消耗 AP（公路沿路 0.5 AP、暗沟穿插 1.0 AP），可分段移动并撤销纯移动；进入敌 ZOC 格需停步，移动后散兵坑失效。"
+		},
+		"drag_attach": {
+			"name": "挂钩拖拽", "kind": "drag", "ap": 2.0, "ammo": 0, "alert": 0, "requires_can_drag": true, "forbid_pinned": true, "max_distance": 1,
+			"desc": "2 AP · 仅步兵连。挂钩拖拽同格或相邻格重型资产（九二式步兵炮/粮弹箱）；拖拽时 AP 上限降至 4 且仅可用佯攻牵制。"
+		},
+		"drag_release": {
+			"name": "放下资产", "kind": "drag", "ap": 1.0, "ammo": 0, "alert": 0,
+			"desc": "1 AP。将正在拖拽的重型资产原地放下，恢复 6 AP 上限与完整战斗能力。"
+		},
+		"extract": {
+			"name": "撤离战场", "kind": "extract", "ap": 2.0, "ammo": 0, "alert": 0, "forbid_pinned": true,
+			"desc": "2 AP。位于西北撤离区且携带九二式步兵炮（或撤离区已开放）时安全撤出战场，随身资产与战利品计入战果。"
+		},
+		"hold": {
+			"name": "待命休整", "kind": "hold", "ap": -1.0, "ap_note": "消耗全部剩余 AP；剩余 >=2 AP 额外回复 1 个被压制步数", "ammo": 0, "alert": 0, "rest_min_ap": 2.0, "rest_extra_supp_recovery": 1,
+			"desc": "结束本单位本回合行动；若剩余 ≥2 AP 原地休整，回合末额外恢复 1 个被压制空心步数。"
+		}
 	},
 	"modifiers": {
 		"high_ground": {"value": 1, "label": "高地俯射"},
@@ -123,9 +144,9 @@
 		"enemy_accuracy": {"value": 1, "label": "日军精度"},
 		"long_range": {"value": -1, "label": "远距离", "rule": "distance > range / 2.0"},
 		"melee_vs_blockhouse": {"value": -1, "label": "强攻炮楼"},
-		"entrenched_cover": {"value": -1, "label": "散兵坑掩护"},
-		"wreck_cover": {"value": -1, "label": "残骸掩体"},
-		"cover_label": "目标地形掩护"
+		"entrenched_cover": {"value": -1, "label": "敌方散兵坑防御 +1（我方 -1 偏移）"},
+		"wreck_cover": {"value": -1, "label": "敌方残骸防御 +1（我方 -1 偏移）"},
+		"cover_label": "敌方地形防御"
 	},
 	"rules": {
 		"default_max_ap": 6.0,

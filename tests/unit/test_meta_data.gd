@@ -153,3 +153,33 @@ func test_m2_5_steps_and_stragglers_contracts() -> void:
 	# 战前部署区 7~8 格
 	var deploy: Array = lvl.get("player_deploy", []) as Array
 	assert_ge(float(deploy.size()), 7.0, "player_deploy 应至少 7 格")
+
+
+func test_m2_8_ranges_counter_and_descs() -> void:
+	var terrain: Dictionary = _load_dict("res://data/terrain.json")
+	var units: Dictionary = _load_dict("res://data/units.json")
+	var orders_doc: Dictionary = _load_dict("res://data/orders.json")
+	var orders: Dictionary = orders_doc.get("orders", {}) as Dictionary
+
+	# M2.8 射程 1/2 收紧与双向反击标记
+	for oid: String in ["feint", "volley", "ambush", "melee"]:
+		var od: Dictionary = orders[oid] as Dictionary
+		assert_eq(int(od.get("range", -1)), 1, oid + " 射程应为 1")
+		assert_true(bool(od.get("has_counter", false)), oid + " 应标记 has_counter=true")
+		assert_gt(float(od.get("counter_scale", 0.0)), 0.0, oid + " 应有 counter_scale > 0")
+	for oid2: String in ["mg_suppress", "grenadier"]:
+		var od2: Dictionary = orders[oid2] as Dictionary
+		assert_eq(int(od2.get("range", -1)), 2, oid2 + " 射程应为 2")
+		assert_false(bool(od2.get("has_counter", true)), oid2 + " 应标记 has_counter=false")
+
+	# M2.8 全部指令、地形、单位模板均有清晰中文 desc 介绍
+	for k: Variant in orders.keys():
+		var od3: Dictionary = orders[k] as Dictionary
+		assert_gt(float(str(od3.get("desc", "")).length()), 8.0, "指令缺少 desc: " + str(k))
+	for k2: Variant in terrain.keys():
+		var td: Dictionary = terrain[k2] as Dictionary
+		assert_gt(float(str(td.get("desc", "")).length()), 10.0, "地形缺少 desc: " + str(k2))
+		assert_has(td, "defense_bonus", "地形缺少正向 defense_bonus: " + str(k2))
+	for k3: Variant in units.keys():
+		var ud: Dictionary = units[k3] as Dictionary
+		assert_gt(float(str(ud.get("desc", "")).length()), 10.0, "单位模板缺少 desc: " + str(k3))

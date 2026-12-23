@@ -16,6 +16,7 @@
 		"orders": ["feint", "volley", "mg_suppress", "ambush", "melee", "overwatch", "entrench", "sabotage_road"],
 		"modifiers": [],
 		"suppression_recovery": 1,
+		"desc": "主力步兵连（唯一可拖拽九二式步兵炮与粮弹箱的兵种）。全能近距作战，依编配的[M]机枪或[E]工兵特种兵牌解锁 2 格机枪压制或破路/爆破炮楼。",
 		"view": {"piece": "infantry", "flag_color": "#b3261e"}
 	},
 	"sword_company": {
@@ -36,6 +37,7 @@
 			{"order": "melee", "value": 2, "label": "大刀连白刃", "requires_active_step": "sword"}
 		],
 		"suppression_recovery": 1,
+		"desc": "精锐近战突击连（不可拖拽）。活跃[⚔]大刀兵牌提供白刃 +2 偏移；切忌硬冲满编未压制敌军吃反击，应配合重火力压制后贴脸围歼。",
 		"view": {"piece": "sword", "flag_color": "#b3261e"}
 	},
 	"mg_platoon": {
@@ -56,6 +58,7 @@
 			{"order": "melee", "value": -1, "label": "重火力排白刃弱"}
 		],
 		"suppression_recovery": 1,
+		"desc": "团属远程压制核心（不可拖拽，白刃弱）。同时编配[M]重机枪与[●]迫击炮，均享 2 格远程免反击火力，负责先手打空敌军步数与掩护撤离。",
 		"view": {"piece": "mg", "flag_color": "#b3261e"}
 	},
 	"jp_truck_gun": {
@@ -77,6 +80,7 @@
 		"modifiers": [],
 		"suppression_recovery": 1,
 		"on_destroyed": {"spawn_asset": "type92_gun", "count": 1, "spawn_wreck": true},
+		"desc": "主目标运输卡车（仅限公路行驶，侧背受击脆弱）。击毁后原地生成可由步兵连拖拽的「九二式步兵炮」并留下堵车残骸（步兵防御 +1）；若驶出东缘则主目标失败。",
 		"view": {"piece": "truck", "cargo": "gun", "flag_color": "#e8e4d8"}
 	},
 	"jp_truck_supply": {
@@ -98,6 +102,7 @@
 		"modifiers": [],
 		"suppression_recovery": 1,
 		"on_destroyed": {"spawn_asset": "supply_crate", "count": 2, "spawn_wreck": true},
+		"desc": "次要目标后勤卡车（仅限公路行驶，仅具 1 格自卫火力）。击毁后生成 2 箱重型「粮弹箱」并留残骸堵路；任一车队驶出东缘即主目标失败。",
 		"view": {"piece": "truck", "cargo": "crates", "flag_color": "#e8e4d8"}
 	},
 	"jp_sidecar": {
@@ -120,6 +125,7 @@
 		"modifiers": [],
 		"suppression_recovery": 1,
 		"on_destroyed": {"spawn_wreck": true, "delay_reinforcement": 1},
+		"desc": "高机动侦察摩托（8 AP，可越野，带 2 格机枪压制与警戒）。优先击毁可留残骸堵路，并推迟日军摩托化增援到达 +1 回合！",
 		"view": {"piece": "motorcycle", "flag_color": "#e8e4d8"}
 	},
 	"jp_escort_squad": {
@@ -138,6 +144,7 @@
 		"orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"],
 		"modifiers": [],
 		"suppression_recovery": 1,
+		"desc": "精锐日军护卫分队（享 +1 射击精度），编配[●]掷弹筒可 2 格曲射压制并烧高粱；1 格硬冲会遭强力反击，建议先压制后多面夹击围歼。",
 		"view": {"piece": "jp_infantry", "flag_color": "#e8e4d8"}
 	},
 	"jp_blockhouse": {
@@ -158,7 +165,8 @@
 		"orders": ["feint", "mg_suppress", "overwatch"],
 		"modifiers": [],
 		"suppression_recovery": 2,
-		"on_destroyed": {"terrain_to": "V_RUIN", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
+		"on_destroyed": {"terrain_to": "V", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
+		"desc": "静态双机枪碉堡（2 格机枪封锁东段公路，存活时每回合警戒 +1）。正面极硬，请绕侧背（+1/+2）并用工兵爆破（+3）；拔除后掉「密码本」、停警戒并推迟增援 +1 回合。",
 		"view": {"piece": "blockhouse", "flag_color": "#e8e4d8"}
 	},
 	"jp_motor_squad": {
@@ -177,6 +185,7 @@
 		"orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"],
 		"modifiers": [],
 		"suppression_recovery": 1,
+		"desc": "东端公路赶来的日军摩托化增援分队，直扑我方拖拽连与撤离走廊。具 +1 精度与 2 格掷弹筒曲射，务必在合围前掩护步兵炮撤入西北山口。",
 		"view": {"piece": "jp_motor_infantry", "flag_color": "#e8e4d8"}
 	}
 }
