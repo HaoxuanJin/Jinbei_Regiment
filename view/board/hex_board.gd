@@ -19,6 +19,9 @@ var _ext_root: Node3D
 var _wreck_root: Node3D
 var _wreck_nodes: Dictionary = {}   # Vector2i -> Node3D
 var _hover: MeshInstance3D
+var _lock_reticle: Node3D
+var _path_points: Array[Vector3] = []
+var _path_dots: Array[MeshInstance3D] = []
 var _pools: Dictionary = {}         # name -> Array[MeshInstance3D]
 var _pool_used: Dictionary = {}     # name -> int
 var _fill_mesh: ArrayMesh
@@ -91,6 +94,55 @@ func _ready() -> void:
 	_hover.material_override = _mats["hover"]
 	_hover.visible = false
 	_overlay_root.add_child(_hover)
+	_build_lock_reticle()
+	for i: int in 4:
+		var pd: MeshInstance3D = MeshInstance3D.new()
+		pd.mesh = _dot_mesh
+		pd.material_override = MeshKit.emissive_material(Color(1.0, 0.96, 0.72), 4.0)
+		pd.scale = Vector3.ONE * 1.15
+		pd.visible = false
+		_overlay_root.add_child(pd)
+		_path_dots.append(pd)
+
+
+func _build_lock_reticle() -> void:
+	_lock_reticle = Node3D.new()
+	_lock_reticle.visible = false
+	var kit: MeshKit = MeshKit.new()
+	var r0: float = 0.56
+	var r1: float = 0.68
+	for i: int in 4:
+		var a: float = TAU * float(i) / 4.0
+		var dir: Vector3 = Vector3(cos(a), 0, sin(a))
+		var perp: Vector3 = Vector3(-dir.z, 0, dir.x)
+		kit.add_quad(dir * r0 - perp * 0.04, dir * r1 - perp * 0.04, dir * r1 + perp * 0.04, dir * r0 + perp * 0.04, Color.WHITE, Vector3.UP)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = kit.commit()
+	mi.material_override = MeshKit.emissive_material(Color(1.0, 0.28, 0.18), 3.5)
+	_lock_reticle.add_child(mi)
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = 0.54
+	tm.outer_radius = 0.59
+	tm.rings = 24
+	tm.ring_segments = 4
+	ring.mesh = tm
+	ring.material_override = MeshKit.emissive_material(Color(1.0, 0.35, 0.2), 2.8)
+	_lock_reticle.add_child(ring)
+	_overlay_root.add_child(_lock_reticle)
+
+
+func show_lock_reticle(h: Vector2i) -> void:
+	if not codes.has(h):
+		hide_lock_reticle()
+		return
+	_lock_reticle.visible = true
+	_lock_reticle.position = hex_top(h) + Vector3(0, 0.08, 0)
+
+
+func hide_lock_reticle() -> void:
+	if _lock_reticle:
+		_lock_reticle.visible = false
 
 
 func _process(delta: float) -> void:
@@ -102,6 +154,21 @@ func _process(delta: float) -> void:
 	w.albedo_color.a = 0.25 + 0.45 * pulse
 	var a: StandardMaterial3D = _mats["attack"]
 	a.albedo_color.a = 0.4 + 0.25 * pulse
+	if _lock_reticle and _lock_reticle.visible:
+		_lock_reticle.rotation.y += delta * 2.2
+		_lock_reticle.scale = Vector3.ONE * (1.0 + 0.06 * sin(_time * 6.0))
+	if _path_points.size() >= 2:
+		var seg_count: int = _path_points.size() - 1
+		for i: int in _path_dots.size():
+			var u: float = fposmod(_time * 0.75 + float(i) / float(_path_dots.size()), 1.0)
+			var fidx: float = u * float(seg_count)
+			var sidx: int = mini(int(fidx), seg_count - 1)
+			var frac: float = fidx - float(sidx)
+			_path_dots[i].position = _path_points[sidx].lerp(_path_points[sidx + 1], frac) + Vector3(0, 0.04, 0)
+			_path_dots[i].visible = true
+	else:
+		for d: MeshInstance3D in _path_dots:
+			d.visible = false
 
 
 ## terrain_rows：10 个长度 14 的字符串（odd-r 行列）。
@@ -201,7 +268,8 @@ func _build_tile(h: Vector2i) -> void:
 		"S_BURNT":
 			_deco_burnt_sorghum(kit, rng, top_h)
 		"V":
-			_deco_village(kit, rng, top_h)
+			if not ModelLibrary.has_model("loess_village_house"):
+				_deco_village(kit, rng, top_h)
 		"V_RUIN":
 			_deco_ruin(kit, rng, top_h)
 		"H":
@@ -220,6 +288,12 @@ func _build_tile(h: Vector2i) -> void:
 	mi.mesh = kit.commit()
 	mi.material_override = _mat_terrain
 	node.add_child(mi)
+	if code == "V" and ModelLibrary.has_model("loess_village_house"):
+		var v_yaw: float = float(rng.randi_range(0, 5)) * 60.0
+		var v_model: Node3D = ModelLibrary.instantiate("loess_village_house", -1.0, v_yaw)
+		if v_model != null:
+			v_model.position = Vector3(0.0, top_h, 0.0)
+			node.add_child(v_model)
 	if code == "W":
 		var wk: MeshKit = MeshKit.new()
 		var c: Vector3 = Vector3(0, top_h + 0.03, 0)
@@ -633,6 +707,8 @@ func _pool_get(kind: String, mesh: Mesh) -> MeshInstance3D:
 
 
 func clear_highlights(kind: String = "") -> void:
+	if kind == "" or kind == "path":
+		_path_points.clear()
 	for k: String in _pools.keys():
 		if kind != "" and k != kind:
 			continue
@@ -658,11 +734,13 @@ func show_hexes(kind: String, hexes: Array, style: String = "fill", lift: float 
 
 func show_path(path: Array) -> void:
 	clear_highlights("path")
+	_path_points.clear()
 	if path.size() < 2:
 		return
 	for i: int in path.size():
 		var h: Vector2i = path[i]
 		var p1: Vector3 = hex_top(h) + Vector3(0, 0.10, 0)
+		_path_points.append(p1)
 		var dot: MeshInstance3D = _pool_get("path", _dot_mesh)
 		dot.material_override = _mats["path"]
 		dot.position = p1

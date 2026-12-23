@@ -22,12 +22,15 @@ var full_name: String = ""
 var short_name: String = ""
 var start_strength: int = 1
 
+var _visual_root: Node3D
 var _body: MeshInstance3D
+var _tripo_node: Node3D
 var _mat: StandardMaterial3D
 var _info: Label3D
 var _status: Label3D
 var _sel: MeshInstance3D
 var _bar_fill: MeshInstance3D
+var _bar_ghost: MeshInstance3D
 var _bar_root: Node3D
 var _flag_root: Node3D
 var _facing_arrow: MeshInstance3D
@@ -37,6 +40,9 @@ var _smoke: CPUParticles3D
 var _flash_t: float = 0.0
 var _shake_t: float = 0.0
 var _sel_t: float = 0.0
+var _ghost_ratio: float = 1.0
+var _target_ratio: float = 1.0
+var _lift_tween: Tween
 var selected: bool = false
 var destroyed: bool = false
 
@@ -54,88 +60,102 @@ func setup(p_id: StringName, p_faction: StringName, p_kind: String, p_name: Stri
 
 
 func _build() -> void:
+	_visual_root = Node3D.new()
+	_visual_root.name = "VisualRoot"
+	add_child(_visual_root)
 	var kit: MeshKit = MeshKit.new()
 	var base_col: Color = NEUTRAL_BASE
 	if not is_asset:
 		base_col = PLAYER_BASE if faction == &"player" else ENEMY_BASE
-	var base_r: float = 0.42 if not is_asset else 0.3
+	var base_r: float = 0.44 if not is_asset else 0.32
 	if kind == "blockhouse":
-		base_r = 0.5
-	# 底座：两层倒角圆盘
-	kit.add_prism(Vector3.ZERO, base_r, 0.045, 20, base_col, base_col.darkened(0.25))
-	kit.add_prism(Vector3(0, 0.045, 0), base_r - 0.035, 0.018, 20, base_col.lightened(0.08), base_col.darkened(0.1))
+		base_r = 0.56
+	# 双层精致兵棋底座：胡桃木外倒角 + 暗铜内缘 + 阵营微光顶盘
+	var wood_rim: Color = Color(0.24, 0.16, 0.10)
+	var brass_rim: Color = Color(0.56, 0.44, 0.24) if faction == &"player" else (Color(0.50, 0.24, 0.18) if not is_asset else Color(0.52, 0.44, 0.30))
+	kit.add_prism(Vector3.ZERO, base_r, 0.042, 24, wood_rim.lightened(0.06), wood_rim.darkened(0.22))
+	kit.add_prism(Vector3(0, 0.042, 0), base_r - 0.028, 0.016, 24, brass_rim, brass_rim.darkened(0.18))
+	kit.add_prism(Vector3(0, 0.058, 0), base_r - 0.052, 0.014, 24, base_col.lightened(0.1), base_col.darkened(0.12))
 	var cloth: Color = PLAYER_CLOTH if faction == &"player" else ENEMY_CLOTH
-	var y0: float = 0.063
-	match kind:
-		"infantry":
-			_soldier(kit, Vector3(-0.13, y0, 0.08), cloth, "rifle", 0.2)
-			_soldier(kit, Vector3(0.14, y0, 0.1), cloth, "rifle", -0.3)
-			_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "rifle", 0.0)
-		"sword":
-			_soldier(kit, Vector3(-0.14, y0, 0.08), cloth, "sword", 0.3)
-			_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "sword", -0.3)
-			_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "sword", 0.0)
-		"mg":
-			_maxim(kit, Vector3(0.0, y0, -0.08))
-			_soldier(kit, Vector3(-0.18, y0, 0.1), cloth, "kneel", 0.3)
-			_soldier(kit, Vector3(0.17, y0, 0.12), cloth, "rifle", -0.2)
-		"jp_infantry":
-			_soldier(kit, Vector3(-0.14, y0, 0.06), cloth, "rifle", 0.2)
-			_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "rifle", -0.2)
-			_soldier(kit, Vector3(0.02, y0, -0.15), cloth, "discharger", 0.0)
-		"jp_motor_infantry":
-			_mini_truck(kit, Vector3(0.0, y0, 0.12), 0.62)
-			_soldier(kit, Vector3(-0.16, y0, -0.18), cloth, "rifle", 0.2)
-			_soldier(kit, Vector3(0.14, y0, -0.2), cloth, "rifle", -0.2)
-		"truck":
-			_truck(kit, Vector3(0, y0, 0), cargo)
-		"motorcycle":
-			_sidecar(kit, Vector3(0, y0, 0), cloth)
-		"blockhouse":
-			_blockhouse(kit, Vector3(0, y0, 0))
-		"gun":
-			_type92(kit, Vector3(0, y0, 0))
-		"crate":
-			kit.add_box(Vector3(-0.07, y0 + 0.07, 0.02), Vector3(0.22, 0.14, 0.16), Color(0.5, 0.38, 0.2), 0.2)
-			kit.add_box(Vector3(0.1, y0 + 0.06, -0.06), Vector3(0.18, 0.12, 0.14), Color(0.46, 0.35, 0.18), -0.3)
-			kit.add_box(Vector3(-0.02, y0 + 0.19, 0.0), Vector3(0.18, 0.1, 0.13), Color(0.40, 0.42, 0.28), 0.5)
-		"book":
-			kit.add_box(Vector3(0, y0 + 0.03, 0), Vector3(0.2, 0.05, 0.26), Color(0.22, 0.18, 0.14), 0.3, Color(0.7, 0.12, 0.1))
-		"map":
-			kit.add_box(Vector3(0, y0 + 0.012, 0), Vector3(0.26, 0.02, 0.2), Color(0.85, 0.80, 0.62), -0.2)
-			kit.add_cylinder(Vector3(-0.12, y0 + 0.03, -0.1), Vector3(0.12, y0 + 0.03, -0.1), 0.025, 6, Color(0.85, 0.80, 0.62))
-		"medkit":
-			kit.add_box(Vector3(0, y0 + 0.07, 0), Vector3(0.22, 0.14, 0.16), Color(0.92, 0.90, 0.84), 0.2)
-			kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.12, 0.006, 0.035), Color(0.8, 0.1, 0.1), 0.2)
-			kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.035, 0.006, 0.12), Color(0.8, 0.1, 0.1), 0.2)
-		_:
-			kit.add_box(Vector3(0, y0 + 0.06, 0), Vector3(0.16, 0.12, 0.16), WOOD)
+	var y0: float = 0.072
+	# 优先加载 M2 Tripo 3D 微缩模型；缺失时无缝回退程序化图元
+	var slug: String = ModelLibrary.slug_for_piece(kind)
+	if slug != "" and ModelLibrary.has_model(slug):
+		_tripo_node = ModelLibrary.instantiate(slug)
+		if _tripo_node != null:
+			_tripo_node.position = Vector3(0.0, y0, 0.0)
+			_visual_root.add_child(_tripo_node)
+	if _tripo_node == null:
+		match kind:
+			"infantry":
+				_soldier(kit, Vector3(-0.13, y0, 0.08), cloth, "rifle", 0.2)
+				_soldier(kit, Vector3(0.14, y0, 0.1), cloth, "rifle", -0.3)
+				_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "rifle", 0.0)
+			"sword":
+				_soldier(kit, Vector3(-0.14, y0, 0.08), cloth, "sword", 0.3)
+				_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "sword", -0.3)
+				_soldier(kit, Vector3(0.0, y0, -0.14), cloth, "sword", 0.0)
+			"mg":
+				_maxim(kit, Vector3(0.0, y0, -0.08))
+				_soldier(kit, Vector3(-0.18, y0, 0.1), cloth, "kneel", 0.3)
+				_soldier(kit, Vector3(0.17, y0, 0.12), cloth, "rifle", -0.2)
+			"jp_infantry":
+				_soldier(kit, Vector3(-0.14, y0, 0.06), cloth, "rifle", 0.2)
+				_soldier(kit, Vector3(0.14, y0, 0.08), cloth, "rifle", -0.2)
+				_soldier(kit, Vector3(0.02, y0, -0.15), cloth, "discharger", 0.0)
+			"jp_motor_infantry":
+				_mini_truck(kit, Vector3(0.0, y0, 0.12), 0.62)
+				_soldier(kit, Vector3(-0.16, y0, -0.18), cloth, "rifle", 0.2)
+				_soldier(kit, Vector3(0.14, y0, -0.2), cloth, "rifle", -0.2)
+			"truck":
+				_truck(kit, Vector3(0, y0, 0), cargo)
+			"motorcycle":
+				_sidecar(kit, Vector3(0, y0, 0), cloth)
+			"blockhouse":
+				_blockhouse(kit, Vector3(0, y0, 0))
+			"gun":
+				_type92(kit, Vector3(0, y0, 0))
+			"crate":
+				kit.add_box(Vector3(-0.07, y0 + 0.07, 0.02), Vector3(0.22, 0.14, 0.16), Color(0.5, 0.38, 0.2), 0.2)
+				kit.add_box(Vector3(0.1, y0 + 0.06, -0.06), Vector3(0.18, 0.12, 0.14), Color(0.46, 0.35, 0.18), -0.3)
+				kit.add_box(Vector3(-0.02, y0 + 0.19, 0.0), Vector3(0.18, 0.1, 0.13), Color(0.40, 0.42, 0.28), 0.5)
+			"book":
+				kit.add_box(Vector3(0, y0 + 0.03, 0), Vector3(0.2, 0.05, 0.26), Color(0.22, 0.18, 0.14), 0.3, Color(0.7, 0.12, 0.1))
+			"map":
+				kit.add_box(Vector3(0, y0 + 0.012, 0), Vector3(0.26, 0.02, 0.2), Color(0.85, 0.80, 0.62), -0.2)
+				kit.add_cylinder(Vector3(-0.12, y0 + 0.03, -0.1), Vector3(0.12, y0 + 0.03, -0.1), 0.025, 6, Color(0.85, 0.80, 0.62))
+			"medkit":
+				kit.add_box(Vector3(0, y0 + 0.07, 0), Vector3(0.22, 0.14, 0.16), Color(0.92, 0.90, 0.84), 0.2)
+				kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.12, 0.006, 0.035), Color(0.8, 0.1, 0.1), 0.2)
+				kit.add_box(Vector3(0, y0 + 0.142, 0), Vector3(0.035, 0.006, 0.12), Color(0.8, 0.1, 0.1), 0.2)
+			_:
+				kit.add_box(Vector3(0, y0 + 0.06, 0), Vector3(0.16, 0.12, 0.16), WOOD)
 	_body = MeshInstance3D.new()
 	_body.mesh = kit.commit()
-	_mat = MeshKit.vertex_material(0.62)
+	_mat = MeshKit.vertex_material(0.55)
 	_mat.albedo_color = Color.WHITE
 	_body.material_override = _mat
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(_body)
-	# 选中环
+	_visual_root.add_child(_body)
+	# 选中环（由内向外扩散呼吸脉动）
 	_sel = MeshInstance3D.new()
 	var tm: TorusMesh = TorusMesh.new()
 	tm.inner_radius = base_r + 0.02
-	tm.outer_radius = base_r + 0.07
-	tm.rings = 24
+	tm.outer_radius = base_r + 0.075
+	tm.rings = 28
 	tm.ring_segments = 6
 	_sel.mesh = tm
-	_sel.material_override = MeshKit.emissive_material(Color(0.45, 0.95, 1.0), 3.0)
+	_sel.material_override = MeshKit.emissive_material(Color(0.45, 0.95, 1.0), 3.2)
 	_sel.position = Vector3(0, 0.03, 0)
 	_sel.visible = false
 	add_child(_sel)
 	if is_asset:
-		_build_info(0.45)
+		_build_info(0.56)
 		return
 	_build_flag(base_r)
 	_build_bar(base_r)
 	_build_tactical_markers(base_r)
-	_build_info(1.15 if kind == "blockhouse" else 0.78)
+	_build_info(1.48 if kind == "blockhouse" else 0.92)
 	# 拾取体
 	var body: StaticBody3D = StaticBody3D.new()
 	body.collision_layer = 2
@@ -392,12 +412,19 @@ func set_facing_dir_index(dir_idx: int, show_arrow: bool) -> void:
 	var w: Vector3 = HexLayout.axial_to_world(d)
 	var yaw: float = atan2(-w.x, -w.z)
 	_facing_arrow.rotation.y = yaw
-	_body.rotation.y = yaw
+	_visual_root.rotation.y = yaw
 
 
-func set_entrenched(v: bool) -> void:
-	if _trench_ring:
-		_trench_ring.visible = v and not destroyed
+func set_entrenched(v: bool, animate: bool = false) -> void:
+	if _trench_ring == null:
+		return
+	var show_it: bool = v and not destroyed
+	var was_vis: bool = _trench_ring.visible
+	_trench_ring.visible = show_it
+	if show_it and animate and not was_vis:
+		_trench_ring.scale = Vector3(1.0, 0.05, 1.0)
+		var tw: Tween = create_tween()
+		tw.tween_property(_trench_ring, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_overwatch(v: bool) -> void:
@@ -405,45 +432,100 @@ func set_overwatch(v: bool) -> void:
 		_ow_ring.visible = v and not destroyed
 
 
-func anim_recoil(dir: Vector3, speed: float = 1.0) -> void:
-	if _body == null or dir.length_squared() < 1e-4:
+func anim_overwatch_sweep(speed: float = 1.0) -> void:
+	if _visual_root == null:
 		return
-	var back: Vector3 = -dir.normalized() * 0.14
+	var orig_y: float = _visual_root.rotation.y
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(_visual_root, "rotation:y", orig_y + 0.55, 0.16).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_visual_root, "rotation:y", orig_y - 0.55, 0.24).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_visual_root, "rotation:y", orig_y, 0.14).set_trans(Tween.TRANS_SINE)
+
+
+func turn_toward(dir: Vector3, dur: float = 0.12, speed: float = 1.0) -> void:
+	if dir.length_squared() < 1e-6 or _visual_root == null:
+		return
+	var target_yaw: float = atan2(-dir.x, -dir.z)
+	var cur_yaw: float = _visual_root.rotation.y
+	var diff: float = wrapf(target_yaw - cur_yaw, -PI, PI)
+	if absf(diff) < 0.03 or dur <= 0.0:
+		_visual_root.rotation.y = target_yaw
+		return
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(_visual_root, "rotation:y", cur_yaw + diff, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await tw.finished
+
+
+func anim_recoil(dir: Vector3, speed: float = 1.0) -> void:
+	if _visual_root == null or dir.length_squared() < 1e-4:
+		return
+	var back: Vector3 = -dir.normalized() * 0.15
 	back.y = 0.0
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(speed)
-	tw.tween_property(_body, "position", back, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_body, "position", Vector3.ZERO, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual_root, "position", back, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual_root, "position", Vector3.ZERO, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func anim_hit_shake() -> void:
 	_flash_t = 0.45
-	_shake_t = 0.32
+	_shake_t = 0.34
 
 
+## M2 白刃冲锋：微向后蓄力 → 高速前扑撞击 → 弹回原格
 func anim_melee_lunge(target_world: Vector3, speed: float = 1.0) -> void:
 	var orig: Vector3 = position
-	var mid: Vector3 = orig.lerp(target_world, 0.62) + Vector3(0, 0.22, 0)
+	var dir: Vector3 = (target_world - orig).normalized()
+	var windup: Vector3 = orig - dir * 0.22
+	var impact: Vector3 = orig.lerp(target_world, 0.68) + Vector3(0, 0.18, 0)
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(speed)
-	tw.tween_property(self, "position", mid, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(self, "position", orig, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "position", windup, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "position", impact, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "position", orig, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await tw.finished
+
+
+## M2 击退倾斜踉跄滑移
+func anim_retreat_stagger(target_world: Vector3, speed: float = 1.0) -> void:
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(self, "position", target_world, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "rotation:z", 0.26, 0.12)
+	tw.tween_property(_visual_root, "rotation:z", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tw.finished
+
+
+## M2 移动步态/车辆加减速俯仰控制
+func set_gait_offset(y_hop: float, tilt_z: float, pitch_x: float = 0.0) -> void:
+	if _visual_root == null:
+		return
+	_visual_root.position.y = y_hop
+	_visual_root.rotation.z = tilt_z
+	_visual_root.rotation.x = pitch_x
 
 
 func _build_bar(base_r: float) -> void:
 	_bar_root = Node3D.new()
-	_bar_root.position = Vector3(0, 0.07, base_r + 0.04)
+	_bar_root.position = Vector3(0, 0.075, base_r + 0.05)
 	add_child(_bar_root)
 	var bg: MeshInstance3D = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.6, 0.03, 0.05)
+	bm.size = Vector3(0.62, 0.032, 0.052)
 	bg.mesh = bm
 	bg.material_override = MeshKit.color_material(Color(0.08, 0.07, 0.06))
 	_bar_root.add_child(bg)
+	_bar_ghost = MeshInstance3D.new()
+	var gm: BoxMesh = BoxMesh.new()
+	gm.size = Vector3(0.58, 0.035, 0.036)
+	_bar_ghost.mesh = gm
+	_bar_ghost.material_override = MeshKit.emissive_material(Color(1.0, 0.96, 0.88), 0.9)
+	_bar_root.add_child(_bar_ghost)
 	_bar_fill = MeshInstance3D.new()
 	var fm: BoxMesh = BoxMesh.new()
-	fm.size = Vector3(0.58, 0.035, 0.035)
+	fm.size = Vector3(0.58, 0.038, 0.04)
 	_bar_fill.mesh = fm
 	_bar_fill.material_override = MeshKit.emissive_material(Color(0.4, 0.85, 0.3), 0.6)
 	_bar_root.add_child(_bar_fill)
@@ -502,6 +584,9 @@ func set_info(strength: int, suppression: int, pinned: bool, dragging: bool, con
 	_status.modulate = col
 	if _bar_fill:
 		var f: float = clampf(float(strength) / float(maxi(1, start_strength)), 0.0, 1.0)
+		_target_ratio = f
+		if f > _ghost_ratio:
+			_ghost_ratio = f
 		_bar_fill.scale = Vector3(maxf(f, 0.001), 1, 1)
 		_bar_fill.position = Vector3(-0.29 * (1.0 - f), 0, 0)
 		var m: StandardMaterial3D = _bar_fill.material_override
@@ -518,18 +603,29 @@ func set_label_visible(v: bool) -> void:
 
 
 func set_selected(v: bool) -> void:
+	var changed: bool = (selected != v)
 	selected = v
 	_sel.visible = v
+	if changed and _visual_root != null and not destroyed:
+		if _lift_tween and _lift_tween.is_valid():
+			_lift_tween.kill()
+		_lift_tween = create_tween()
+		if v:
+			_sel.scale = Vector3.ONE * 0.45
+			_lift_tween.tween_property(_sel, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_lift_tween.parallel().tween_property(_visual_root, "position:y", 0.065, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			_lift_tween.tween_property(_visual_root, "position:y", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func face_dir(dir: Vector3) -> void:
-	if dir.length_squared() < 1e-6:
+	if dir.length_squared() < 1e-6 or _visual_root == null:
 		return
-	_body.rotation.y = atan2(-dir.x, -dir.z)
+	_visual_root.rotation.y = atan2(-dir.x, -dir.z)
 
 
 func get_facing() -> Vector3:
-	var y: float = _body.rotation.y
+	var y: float = _visual_root.rotation.y if _visual_root != null else 0.0
 	return Vector3(-sin(y), 0, -cos(y))
 
 
@@ -597,20 +693,25 @@ func mark_destroyed() -> void:
 func _process(delta: float) -> void:
 	if _flash_t > 0.0:
 		_flash_t -= delta
-		var k: float = clampf(_flash_t / 0.45, 0.0, 1.0)
-		var on: bool = int(_flash_t * 20.0) % 2 == 0
-		_mat.albedo_color = Color(1.0, 0.45, 0.35).lerp(Color.WHITE, 1.0 - k) if on else Color.WHITE
+		var on: bool = int(_flash_t * 22.0) % 2 == 0
+		_mat.albedo_color = Color(1.6, 1.4, 1.3) if on else Color.WHITE
 		if _flash_t <= 0.0:
 			_mat.albedo_color = Color(0.22, 0.2, 0.18) if destroyed else Color.WHITE
 	if _shake_t > 0.0:
 		_shake_t = maxf(0.0, _shake_t - delta)
-		var amp: float = (_shake_t / 0.32) * 0.11
-		_body.position = Vector3(sin(_shake_t * 95.0) * amp, 0.0, cos(_shake_t * 80.0) * amp)
+		var amp: float = (_shake_t / 0.34) * 0.12
+		_visual_root.position.x = sin(_shake_t * 95.0) * amp
+		_visual_root.position.z = cos(_shake_t * 80.0) * amp
 		if _shake_t <= 0.0:
-			_body.position = Vector3.ZERO
+			_visual_root.position.x = 0.0
+			_visual_root.position.z = 0.0
+	if _bar_ghost != null and _ghost_ratio > _target_ratio:
+		_ghost_ratio = move_toward(_ghost_ratio, _target_ratio, delta * 0.65)
+		_bar_ghost.scale = Vector3(maxf(_ghost_ratio, 0.001), 1, 1)
+		_bar_ghost.position = Vector3(-0.29 * (1.0 - _ghost_ratio), 0, 0)
 	if selected:
 		_sel_t += delta
-		_sel.scale = Vector3.ONE * (1.0 + 0.04 * sin(_sel_t * 5.0))
+		_sel.scale = Vector3.ONE * (1.0 + 0.05 * sin(_sel_t * 5.0))
 	if _ow_ring and _ow_ring.visible:
 		_ow_ring.scale = Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.006))
 

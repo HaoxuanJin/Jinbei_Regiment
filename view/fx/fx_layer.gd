@@ -10,13 +10,16 @@ func _later(sec: float) -> void:
 
 
 func muzzle_burst(from: Vector3, to: Vector3, shots: int, color: Color = Color(1.0, 0.75, 0.35)) -> void:
+	var last_tw: Tween = null
 	for i: int in shots:
-		var jitter: Vector3 = Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15))
-		_flash(from + Vector3(0, 0.25, 0) + jitter * 0.5, color, 0.12)
-		_tracer(from + Vector3(0, 0.25, 0) + jitter * 0.5, to + Vector3(0, 0.2, 0) + jitter, color)
+		var jitter: Vector3 = Vector3(randf_range(-0.14, 0.14), 0, randf_range(-0.14, 0.14))
+		_flash(from + Vector3(0, 0.28, 0) + jitter * 0.4, color, 0.12)
+		last_tw = _tracer(from + Vector3(0, 0.28, 0) + jitter * 0.4, to + Vector3(0, 0.22, 0) + jitter, color)
 		if i % 2 == 0:
 			Sfx.play(&"rifle" if shots < 6 else &"mg")
-		await _later(0.07 if shots >= 6 else 0.14)
+		await _later(0.06 if shots >= 6 else 0.11)
+	if last_tw != null and last_tw.is_running():
+		await last_tw.finished
 
 
 func _flash(p: Vector3, color: Color, life: float) -> void:
@@ -44,20 +47,21 @@ func _flash(p: Vector3, color: Color, life: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func _tracer(from: Vector3, to: Vector3, color: Color) -> void:
+func _tracer(from: Vector3, to: Vector3, color: Color) -> Tween:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.025, 0.025, 0.35)
+	bm.size = Vector3(0.032, 0.032, 0.42)
 	mi.mesh = bm
-	mi.material_override = MeshKit.emissive_material(color.lightened(0.2), 5.0)
+	mi.material_override = MeshKit.emissive_material(color.lightened(0.25), 6.0)
 	add_child(mi)
 	mi.position = from
 	if from.distance_to(to) > 0.01:
 		mi.look_at_from_position(from, to, Vector3.UP)
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(speed)
-	tw.tween_property(mi, "position", to, 0.18)
+	tw.tween_property(mi, "position", to, 0.14)
 	tw.tween_callback(mi.queue_free)
+	return tw
 
 
 func explosion(p: Vector3, big: bool = false) -> void:
@@ -233,3 +237,91 @@ func shatter_fx(p: Vector3) -> void:
 	var shards: CPUParticles3D = _particles(p + Vector3(0, 0.25, 0), 28, 0.75, Color(1.0, 0.32, 0.2), Color(0.25, 0.12, 0.08, 0.0), 3.2, 0.06)
 	shards.gravity = Vector3(0, -8.0, 0)
 	popup(p + Vector3(0, 1.35, 0), "围歼重创！", Color(1.0, 0.25, 0.18), 76, 1.6)
+
+
+## M2 手榴弹 / 掷弹筒 3D 抛物线弹道，飞抵目标落地爆炸
+func projectile_arc(from: Vector3, to: Vector3, arc_height: float = 1.6) -> void:
+	var shell: MeshInstance3D = MeshInstance3D.new()
+	var sm: SphereMesh = SphereMesh.new()
+	sm.radius = 0.065
+	sm.height = 0.13
+	shell.mesh = sm
+	shell.material_override = MeshKit.emissive_material(Color(1.0, 0.65, 0.2), 4.0)
+	shell.position = from + Vector3(0, 0.35, 0)
+	add_child(shell)
+	var trail: CPUParticles3D = _particles(Vector3.ZERO, 16, 0.35, Color(0.8, 0.75, 0.65, 0.7), Color(0.4, 0.38, 0.35, 0.0), 0.2, 0.04)
+	trail.one_shot = false
+	trail.explosiveness = 0.0
+	trail.gravity = Vector3(0, 0.3, 0)
+	trail.reparent(shell, false)
+	trail.position = Vector3.ZERO
+	var p0: Vector3 = from + Vector3(0, 0.35, 0)
+	var p1: Vector3 = to + Vector3(0, 0.15, 0)
+	var dur: float = 0.36
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_method(func(t: float) -> void:
+		var pos: Vector3 = p0.lerp(p1, t)
+		pos.y += 4.0 * arc_height * t * (1.0 - t)
+		shell.position = pos
+	, 0.0, 1.0, dur)
+	await tw.finished
+	shell.queue_free()
+	explosion(to, false)
+
+
+## M2 白刃弧形刀光特效
+func slash_arc(p: Vector3, dir: Vector3) -> void:
+	var kit: MeshKit = MeshKit.new()
+	var segs: int = 10
+	for i: int in segs:
+		var a0: float = -PI * 0.45 + PI * 0.9 * float(i) / float(segs)
+		var a1: float = -PI * 0.45 + PI * 0.9 * float(i + 1) / float(segs)
+		var r_in: float = 0.32
+		var r_out: float = 0.68
+		var v0: Vector3 = Vector3(sin(a0) * r_in, 0.0, -cos(a0) * r_in)
+		var v1: Vector3 = Vector3(sin(a0) * r_out, 0.04, -cos(a0) * r_out)
+		var v2: Vector3 = Vector3(sin(a1) * r_out, 0.04, -cos(a1) * r_out)
+		var v3: Vector3 = Vector3(sin(a1) * r_in, 0.0, -cos(a1) * r_in)
+		kit.add_quad(v0, v1, v2, v3, Color.WHITE, Vector3.UP)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = kit.commit()
+	var m: StandardMaterial3D = MeshKit.emissive_material(Color(1.0, 0.95, 0.78, 0.95), 5.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.position = p + Vector3(0, 0.35, 0)
+	if dir.length_squared() > 1e-4:
+		mi.rotation.y = atan2(-dir.x, -dir.z)
+	mi.scale = Vector3(0.4, 1.0, 0.4)
+	add_child(mi)
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(mi, "scale", Vector3(1.25, 1.0, 1.25), 0.16).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.22)
+	tw.tween_callback(mi.queue_free)
+
+
+## M2 点击移动目标确认涟漪
+func move_ripple(p: Vector3) -> void:
+	_shock_ring(p + Vector3(0, 0.05, 0), Color(0.45, 0.92, 1.0, 0.9), 0.88, 0.36)
+
+
+## M2 警戒伏击金色扇形扫描波纹
+func overwatch_sweep_wave(p: Vector3) -> void:
+	_shock_ring(p + Vector3(0, 0.08, 0), Color(1.0, 0.76, 0.22, 0.92), 1.9, 0.55)
+	_shock_ring(p + Vector3(0, 0.11, 0), Color(1.0, 0.55, 0.14, 0.75), 1.25, 0.42)
+
+
+## M2 地形烧毁/崩塌烟火过渡
+func terrain_burn_fx(p: Vector3) -> void:
+	_flash(p + Vector3(0, 0.2, 0), Color(1.0, 0.45, 0.12), 0.4)
+	var fire: CPUParticles3D = _particles(p + Vector3(0, 0.12, 0), 26, 0.8, Color(1.0, 0.52, 0.15), Color(0.2, 0.08, 0.04, 0.0), 1.1, 0.1)
+	fire.gravity = Vector3(0, 0.5, 0)
+	var smoke: CPUParticles3D = _particles(p + Vector3(0, 0.2, 0), 20, 1.5, Color(0.25, 0.22, 0.2, 0.8), Color(0.15, 0.15, 0.15, 0.0), 0.6, 0.18)
+	smoke.gravity = Vector3(0, 0.8, 0)
+
+
+func terrain_collapse_fx(p: Vector3) -> void:
+	explosion(p, false)
+	dust_ring(p)

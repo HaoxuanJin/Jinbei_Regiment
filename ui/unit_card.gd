@@ -92,7 +92,12 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 	if u == null:
 		visible = false
 		return
+	var was_hidden: bool = not visible
 	visible = true
+	if was_hidden:
+		modulate.a = 0.0
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var is_p: bool = u.faction == &"player"
 	_name.text = u.name
 	_name.add_theme_color_override("font_color", ViewSettings.COL_GOLD if is_p else Color(1.0, 0.55, 0.45))

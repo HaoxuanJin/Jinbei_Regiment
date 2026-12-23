@@ -411,6 +411,7 @@ func _pick_under_mouse() -> Dictionary:
 
 func _on_hover_changed(picked: Dictionary) -> void:
 	board.clear_highlights("path")
+	board.hide_lock_reticle()
 	hud.hide_hover_bubble()
 	if not picked.has("hex"):
 		if inspected_enemy != &"":
@@ -423,7 +424,7 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		return
 	var uid: StringName = picked.get("unit_id", &"")
 	var mp: Vector2 = get_viewport().get_mouse_position()
-	# 1) 悬停敌方单位：高亮该敌人的真实有效射界 + 警戒区；若已选我方且在射程内显示轻量 UoC2 预判条
+	# 1) 悬停敌方单位：高亮该敌人的真实有效射界 + 警戒区；若已选我方且在射程内显示旋转锁定准星环与轻量预判条
 	if uid != &"":
 		var eu: UnitState = state.get_unit(uid)
 		if eu != null and eu.faction == &"enemy" and eu.is_active():
@@ -432,6 +433,7 @@ func _on_hover_changed(picked: Dictionary) -> void:
 				_refresh_enemy_overlay()
 			var bubble: String = _build_enemy_hover_bubble(eu)
 			if bubble != "":
+				board.show_lock_reticle(eu.hex)
 				hud.show_hover_bubble(mp, bubble)
 			hud.set_tip("%s（兵力 %d | 压制 %d/10）— 左键直接开火预览" % [eu.name, eu.strength, eu.suppression])
 			return
@@ -587,8 +589,9 @@ func _handle_left_click() -> void:
 			_refresh_enemy_overlay()
 			hud.unit_card.show_unit(u, state.terrain_name(u.hex), state.cover_at(u.hex))
 			return
-	# 5) 移动模式且点中可达格
+	# 5) 移动模式且点中可达格（弹出落点确认涟漪）
 	if active_order == &"move" and selected_unit != &"" and reachable.has(clicked_hex):
+		fx.move_ripple(board.hex_top(clicked_hex))
 		_execute_cmd({"type": "move", "unit": selected_unit, "to": clicked_hex})
 		return
 
@@ -977,7 +980,10 @@ func _play_one_event(ev: Dictionary) -> void:
 			if unit_pieces.has(uid_ow):
 				var pow_p: Piece = unit_pieces[uid_ow]
 				pow_p.set_overwatch(true)
-				fx.popup(pow_p.position + Vector3(0, 0.9, 0), "警戒伏击！", Color(1.0, 0.72, 0.2), 50, 1.1)
+				if not _skip_requested:
+					pow_p.anim_overwatch_sweep(ViewSettings.anim_speed)
+					fx.overwatch_sweep_wave(pow_p.position)
+				fx.popup(pow_p.position + Vector3(0, 0.95, 0), "警戒伏击！", Color(1.0, 0.72, 0.2), 52, 1.1)
 			hud.push_log("[color=#ffbb44]%s 进入警戒伏击态[/color]" % _unit_name(uid_ow))
 		"overwatch_broken":
 			var uid_ob: StringName = StringName(ev.get("unit", &""))
@@ -989,6 +995,9 @@ func _play_one_event(ev: Dictionary) -> void:
 			if unit_pieces.has(sh):
 				var psh: Piece = unit_pieces[sh]
 				psh.set_overwatch(false)
+				if not _skip_requested:
+					cam_rig.look_at_point(psh.position)
+					hud.show_banner("警戒拦截！", Color(1.0, 0.55, 0.15), 0.9)
 				fx.popup(psh.position + Vector3(0, 1.0, 0), "警戒拦截！", Color(1.0, 0.45, 0.15), 58, 1.2)
 			hud.push_log("[color=#ff8833]【警戒拦截】%s 开火拦截！[/color]" % _unit_name(sh))
 		"unit_entrenched":
@@ -997,7 +1006,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			var act: bool = bool(ev.get("active", true))
 			if unit_pieces.has(uid_en):
 				var pen: Piece = unit_pieces[uid_en]
-				pen.set_entrenched(act)
+				pen.set_entrenched(act, not _skip_requested)
 				if act:
 					fx.dust_ring(pen.position)
 					fx.popup(pen.position + Vector3(0, 0.85, 0), "散兵坑 -1掩护", Color(0.85, 0.8, 0.55), 44, 1.1)
@@ -1051,13 +1060,21 @@ func _play_one_event(ev: Dictionary) -> void:
 			var h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
 			var code: String = str(ev.get("code", "V"))
 			board.set_terrain(h, code)
+			var tp_w: Vector3 = board.hex_top(h)
 			if code == "R_BROKEN":
 				Sfx.play(&"dig")
-				fx.dust_ring(board.hex_top(h))
+				if not _skip_requested:
+					cam_rig.add_shake(0.18)
+					fx.dust_ring(tp_w)
 				hud.push_log("[color=#e0b860]公路已破坏（敌方车辆无法通行）[/color]")
 			elif code == "S_BURNT":
+				if not _skip_requested:
+					fx.terrain_burn_fx(tp_w)
 				hud.push_log("[color=#cc7744]高粱地起火烧毁为焦土！[/color]")
 			elif code == "V_RUIN":
+				if not _skip_requested:
+					cam_rig.add_shake(0.32)
+					fx.terrain_collapse_fx(tp_w)
 				hud.push_log("[color=#bb9977]土坯村院受损化为废墟！[/color]")
 		"reinforcement_delayed":
 			var arr_d: int = int(ev.get("arrive_round", 0))
@@ -1147,6 +1164,7 @@ func _anim_move(uid: StringName, path: Array) -> void:
 		return
 	var p: Piece = unit_pieces[uid]
 	var u: UnitState = sim.get_state().get_unit(uid)
+	var is_vehicle: bool = p.kind in ["truck", "motorcycle"]
 	var dragged_piece: Piece = null
 	var dragged_id: StringName = u.dragging if u != null else &""
 	if dragged_id != &"" and asset_pieces.has(dragged_id):
@@ -1156,32 +1174,50 @@ func _anim_move(uid: StringName, path: Array) -> void:
 		var last_h: Vector2i = HexUtil.from_array(path[path.size() - 1])
 		p.hex = last_h
 		p.position = board.hex_top(last_h)
+		p.set_gait_offset(0.0, 0.0, 0.0)
 		if dragged_piece != null:
 			dragged_piece.position = p.position - p.get_facing() * 0.48
 		return
-	# 敌方行动自动平滑跟焦
 	if u != null and u.faction == &"enemy":
 		cam_rig.look_at_point(board.hex_top(HexUtil.from_array(path[path.size() - 1])))
 	for i: int in range(1, path.size()):
 		var h: Vector2i = HexUtil.from_array(path[i])
 		var target: Vector3 = board.hex_top(h)
 		var start_p: Vector3 = p.position
-		var mid_p: Vector3 = start_p.lerp(target, 0.5) + Vector3(0, 0.24, 0)
-		p.face_dir(target - start_p)
-		# 提子抬高 + 落子压回
+		var step_dir: Vector3 = target - start_p
+		await p.turn_toward(step_dir, 0.08, ViewSettings.anim_speed)
+		var step_dur: float = 0.22 if is_vehicle else 0.24
+		var drag_start: Vector3 = dragged_piece.position if dragged_piece != null else Vector3.ZERO
+		var drag_end: Vector3 = target - step_dir.normalized() * 0.50 if step_dir.length_squared() > 1e-4 else target
 		var tw: Tween = create_tween()
 		tw.set_speed_scale(ViewSettings.anim_speed)
-		tw.tween_property(p, "position", mid_p, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(p, "position", target, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		if dragged_piece != null:
-			var dt: Vector3 = target - p.get_facing() * 0.48
-			tw.parallel().tween_property(dragged_piece, "position", dt, 0.19).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float) -> void:
+			p.position = start_p.lerp(target, t)
+			if is_vehicle:
+				# 车辆加速抬头、刹车点头
+				var pitch_v: float = -0.09 * sin(t * PI * 2.0)
+				p.set_gait_offset(0.0, 0.0, pitch_v)
+			else:
+				# 步兵自然颠簸步态（上下起伏 + 轻微左右摇摆）
+				var hop: float = absf(sin(t * PI * 2.0)) * 0.14
+				var sway: float = sin(t * PI * 2.0) * 0.09
+				p.set_gait_offset(hop, sway, 0.0)
+			if dragged_piece != null:
+				# 弹簧延迟平滑尾随 + 绳索实时联动
+				var lag_t: float = clampf((t - 0.14) / 0.86, 0.0, 1.0)
+				var smooth_t: float = lag_t * lag_t * (3.0 - 2.0 * lag_t)
+				dragged_piece.position = drag_start.lerp(drag_end, smooth_t)
+				if drag_lines.has(dragged_id):
+					fx.drag_line(p.position + Vector3(0, 0.14, 0), dragged_piece.position + Vector3(0, 0.14, 0), drag_lines[dragged_id])
+		, 0.0, 1.0, step_dur)
 		await tw.finished
+		p.set_gait_offset(0.0, 0.0, 0.0)
 		p.hex = h
-		if i == path.size() - 1:
-			fx.dust_ring(target)
-		if dragged_id != &"" and drag_lines.has(dragged_id) and dragged_piece != null:
-			fx.drag_line(p.position + Vector3(0, 0.14, 0), dragged_piece.position + Vector3(0, 0.14, 0), drag_lines[dragged_id])
+		fx.dust_ring(target if i == path.size() - 1 else start_p)
+		if dragged_piece != null:
+			dragged_piece.position = drag_end
+			if drag_lines.has(dragged_id):
+				fx.drag_line(p.position + Vector3(0, 0.14, 0), dragged_piece.position + Vector3(0, 0.14, 0), drag_lines[dragged_id])
 
 
 func _anim_retreat(uid: StringName, to_h: Vector2i) -> void:
@@ -1189,12 +1225,10 @@ func _anim_retreat(uid: StringName, to_h: Vector2i) -> void:
 		return
 	var p: Piece = unit_pieces[uid]
 	var target: Vector3 = board.hex_top(to_h)
-	fx.popup(p.position + Vector3(0, 0.9, 0), "击退！", Color(1.0, 0.72, 0.25), 50, 1.0)
+	fx.popup(p.position + Vector3(0, 0.95, 0), "击退！", Color(1.0, 0.72, 0.25), 52, 1.0)
 	if not _skip_requested:
-		var tw: Tween = create_tween()
-		tw.set_speed_scale(ViewSettings.anim_speed)
-		tw.tween_property(p, "position", target, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		await tw.finished
+		fx.dust_ring(p.position)
+		await p.anim_retreat_stagger(target, ViewSettings.anim_speed)
 		fx.dust_ring(target)
 	else:
 		p.position = target
@@ -1216,37 +1250,41 @@ func _anim_attack(ev: Dictionary) -> void:
 		var ap: Piece = unit_pieces[att_id]
 		var tp: Piece = unit_pieces[tgt_id]
 		var dir: Vector3 = to_p - from_p
-		ap.face_dir(dir)
 		if not _skip_requested:
 			cam_rig.look_at_point((from_p + to_p) * 0.5)
+			await ap.turn_toward(dir, 0.12, ViewSettings.anim_speed)
 			if order_id == &"melee":
+				# 白刃冲锋：蓄力前扑 + 弧形刀光 + 撞击顿帧
 				ap.anim_melee_lunge(to_p, ViewSettings.anim_speed)
+				await _wait(0.18)
+				fx.slash_arc(to_p, dir)
 				await fx.melee_clash(to_p)
-				cam_rig.add_shake(0.45)
+				cam_rig.add_shake(0.48)
 			elif order_id == &"mg_suppress":
 				ap.anim_recoil(dir, ViewSettings.anim_speed)
 				cam_rig.add_shake(0.32)
 				await fx.muzzle_burst(from_p, to_p, 8, Color(1.0, 0.8, 0.3))
 			elif order_id == &"grenadier":
 				ap.anim_recoil(dir, ViewSettings.anim_speed)
-				fx.explosion(to_p, false)
+				await fx.projectile_arc(from_p, to_p, 1.7)
 				cam_rig.add_shake(0.45)
 			else:
 				ap.anim_recoil(dir, ViewSettings.anim_speed)
 				cam_rig.add_shake(0.20)
 				await fx.muzzle_burst(from_p, to_p, 4, Color(1.0, 0.72, 0.35))
-			# 50ms 命中顿帧 + 受击抖动 + 弹着火花
+			# 50ms 命中顿帧 + 闪白抖动 + 弹着火花
 			tp.anim_hit_shake()
 			fx.impact_sparks(to_p)
 			await _hitstop(50)
 			if bugle:
-				cam_rig.add_shake(0.65)
+				cam_rig.add_shake(0.68)
 				var sp_pos: Array[Vector3] = []
 				for sp: Variant in ev.get("splash", []):
 					if sp is Dictionary:
 						var sid: StringName = StringName((sp as Dictionary).get("unit", &""))
 						if unit_pieces.has(sid):
 							sp_pos.append((unit_pieces[sid] as Piece).position)
+							(unit_pieces[sid] as Piece).anim_hit_shake()
 				fx.bugle(to_p, sp_pos)
 			var pop_col: Color = Color(1.0, 0.32, 0.22) if bugle else Color(1.0, 0.88, 0.45)
 			var pop_txt: String = "-%d" % dmg if dmg > 0 else "压制"
@@ -1262,7 +1300,7 @@ func _anim_attack(ev: Dictionary) -> void:
 	if counter > 0:
 		msg += "（反击-%d）" % counter
 	hud.push_log(msg)
-	await _wait(0.26)
+	await _wait(0.24)
 
 
 func _show_settlement() -> void:

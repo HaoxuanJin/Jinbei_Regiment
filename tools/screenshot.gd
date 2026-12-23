@@ -104,6 +104,29 @@ func _apply_mode(bc: BattleController) -> void:
 			bc.hud.settlement.show_report(rep, labels, "user://reports/preview.json", unames)
 		"settings":
 			bc.hud.settings_modal.visible = true
+		"closeup":
+			# 近景特写：展示我方与敌方 Tripo 微缩模型底座贴地与朝向
+			if not pids.is_empty():
+				bc.select_unit(pids[0])
+				var p0: Piece = bc.unit_pieces[pids[0]]
+				bc.cam_rig.set_view(p0.position + Vector3(-1.4, 0.0, 0.6), -0.25, 32.0, 7.6, true)
+		"closeup_blockhouse":
+			if bc.unit_pieces.has(&"blockhouse"):
+				var bh: Piece = bc.unit_pieces[&"blockhouse"]
+				bc.cam_rig.set_view(bh.position + Vector3(-0.6, 0.2, 0.0), 0.35, 34.0, 7.8, true)
+		"action":
+			# 过程动画定格帧：白刃弧形刀光 + 冲锋号金色冲击波 + 警戒波纹
+			if not pids.is_empty():
+				var p1: Piece = bc.unit_pieces[pids[0]]
+				var eids2: Array[StringName] = bc.sim.get_unit_ids(&"enemy")
+				if not eids2.is_empty():
+					var ep: Piece = bc.unit_pieces[eids2[0]]
+					bc.cam_rig.set_view((p1.position + ep.position) * 0.5, 0.0, 38.0, 11.5, true)
+					bc.fx.slash_arc(ep.position, ep.position - p1.position)
+					bc.fx.bugle(ep.position, [])
+					bc.fx.overwatch_sweep_wave(p1.position)
+					bc.board.show_lock_reticle(ep.hex)
+					await _wait_frames(4)
 
 
 func _try_open_any_preview(bc: BattleController) -> bool:

@@ -106,7 +106,12 @@ func _ready() -> void:
 
 
 func show_preview(order_label: String, attacker_name: String, target_name: String, preview: AttackPreview, available_orders: Array[Dictionary] = [], active_order: StringName = &"") -> void:
+	var was_hidden: bool = not visible
 	visible = true
+	if was_hidden:
+		modulate.a = 0.0
+		var tw: Tween = create_tween()
+		tw.tween_property(self, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	for c: Node in _tab_bar.get_children():
 		c.queue_free()
 	_tab_bar.visible = available_orders.size() > 1

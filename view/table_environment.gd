@@ -17,44 +17,52 @@ func build(center: Vector3, extent: Vector3) -> void:
 	_build_cave(center, tw, td)
 	_build_lamp(center + Vector3(-tw * 0.5 + 1.6, 0, -td * 0.5 + 1.6))
 	_build_props(center, tw, td)
-	# 主照明：从桌子上方偏前的暖色聚光，保证沙盘可读
+	# 主照明：暖金桌灯聚光 + 柔和阴影（避免过曝，保留窑洞氛围与立体感）
 	var key: SpotLight3D = SpotLight3D.new()
-	key.light_color = Color(1.0, 0.86, 0.66)
-	key.light_energy = 9.0
-	key.spot_range = 40.0
-	key.spot_angle = 48.0
-	key.spot_attenuation = 0.6
+	key.light_color = Color(1.0, 0.85, 0.62)
+	key.light_energy = 6.2
+	key.spot_range = 42.0
+	key.spot_angle = 50.0
+	key.spot_attenuation = 0.65
 	key.shadow_enabled = true
-	key.position = center + Vector3(2.0, 16.0, 6.0)
+	key.shadow_blur = 1.6
+	key.position = center + Vector3(1.5, 16.5, 6.5)
 	add_child(key)
 	key.look_at(center, Vector3.UP)
+	# 冷灰天光补光（拉出棋子轮廓与地形高低差层次）
 	var fill: DirectionalLight3D = DirectionalLight3D.new()
-	fill.light_color = Color(0.55, 0.62, 0.8)
-	fill.light_energy = 0.25
-	fill.rotation_degrees = Vector3(-60, 30, 0)
+	fill.light_color = Color(0.56, 0.68, 0.86)
+	fill.light_energy = 0.30
+	fill.rotation_degrees = Vector3(-52, 42, 0)
 	add_child(fill)
+	# 柔和背轮廓光（让微缩兵棋顶部与肩线立体突出）
+	var rim: DirectionalLight3D = DirectionalLight3D.new()
+	rim.light_color = Color(1.0, 0.78, 0.50)
+	rim.light_energy = 0.22
+	rim.rotation_degrees = Vector3(-34, -155, 0)
+	add_child(rim)
 
 
 func _build_world_env() -> void:
 	var we: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.022, 0.016)
+	env.background_color = Color(0.028, 0.020, 0.014)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.33, 0.25)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.ambient_light_color = Color(0.42, 0.34, 0.26)
+	env.ambient_light_energy = 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.86
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.25
 	env.ssao_enabled = true
-	env.ssao_radius = 0.6
-	env.ssao_intensity = 1.4
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 1.8
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.92
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.02
+	env.adjustment_contrast = 1.08
 	env.fog_enabled = false
 	we.environment = env
 	add_child(we)
