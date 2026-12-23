@@ -777,15 +777,19 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 		u.overwatch = false
 		_emit({"type": "overwatch_broken", "unit": u.id, "reason": "moved"})
 	var traversed: Array[Vector2i] = [u.hex]
+	var last_free_hex: Vector2i = u.hex
 	var triggered_event: bool = false
 	for i: int in range(1, path.size()):
 		var prev_h: Vector2i = path[i - 1]
 		var next_h: Vector2i = path[i]
+		var next_occupied_by_ally: bool = _state.unit_at(next_h) != null and _state.unit_at(next_h) != u
 		var step_c: float = Pathfinder.step_cost(_state, u, prev_h, next_h)
 		u.ap = maxf(0.0, snappedf(u.ap - step_c, 0.01))
 		if u.has_facing:
 			u.facing = HexUtil.direction_to(prev_h, next_h)
 		u.hex = next_h
+		if not next_occupied_by_ally:
+			last_free_hex = next_h
 		if u.is_dragging():
 			_state.assets[u.dragging]["hex"] = next_h
 		traversed.append(next_h)
@@ -802,6 +806,12 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 					interrupted = true
 					break
 			if interrupted or not u.is_active() or u.pinned or u.hex != next_h:
+				# 若在穿过友军格时被中断，退回最近空格避免两单位重叠
+				if u.is_active() and u.hex == next_h and next_occupied_by_ally and last_free_hex != next_h:
+					u.hex = last_free_hex
+					if u.is_dragging():
+						_state.assets[u.dragging]["hex"] = last_free_hex
+					_emit({"type": "unit_moved", "unit": u.id, "path": [next_h, last_free_hex]})
 				break
 	if traversed.size() > 1:
 		_emit({"type": "unit_moved", "unit": u.id, "path": traversed})
@@ -1466,6 +1476,8 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 			_add_alert(int(od.get("alert", 0)))
 		elif _state.alert == 0:
 			_add_alert(1)
+	elif _state.alert == 0:
+		_add_alert(1)
 	# 击毁 or 击退/围歼 + 溃军生成
 	var shattered: bool = false
 	if t.total_steps() <= 0:

@@ -154,3 +154,77 @@ func test_undo_move_and_range_threat_queries() -> void:
 	assert_gt(float((rng_info["in_range_los"] as Array).size()), 0.0, "has hexes in LOS")
 	var threat: Dictionary = sim.get_enemy_threat_map()
 	assert_gt(float(threat.size()), 0.0, "enemy threat map non-empty")
+
+
+func test_overwatch_end_phase_interrupt_kill_pin_real_ai() -> void:
+	# 1) 真实关卡 + 真实 EnemyAI：我方全体设警戒 -> 结束回合 -> 敌方移动触发警戒 -> 正常进入第 2 回合玩家阶段
+	var lv_real: Dictionary = LevelLoader.load_level()
+	var ctx_real: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(108))
+	var sim_real: BattleSim = BattleSim.create(lv_real, ctx_real, 108, false)
+	sim_real.auto_write_report = false
+	for uid: StringName in sim_real.get_unit_ids(&"player"):
+		sim_real.execute({"type": "overwatch", "unit": uid})
+	var evs_real: Array[Dictionary] = sim_real.end_player_phase()
+	var ow_triggered_real: bool = false
+	for e: Dictionary in evs_real:
+		if str(e["type"]) == "overwatch_fired":
+			ow_triggered_real = true
+	assert_true(ow_triggered_real, "real level EnemyAI triggered player overwatch")
+	assert_eq(sim_real.get_state().phase, &"player", "returned to player phase cleanly")
+	assert_eq(sim_real.get_state().current_round, 2, "advanced to round 2 cleanly")
+
+	# 2) 警戒击杀中断（1 步敌军；我方埋伏在暗沟 G，车队未被惊动沿路驶入警戒区被当场击毁）-> 正常回到第 2 回合玩家阶段
+	var rows: Array = [
+		"LLLLLLLL",
+		"LLLGLLLL",
+		"RRRRRRRR",
+		"LLLLLLLL",
+		"LLLLLLLL",
+		"LLLLLLLL",
+	]
+	var lv_kill: Dictionary = LevelLoader.fixture_with_defaults({
+		"width": 8, "height": 6, "terrain": rows,
+		"player_deploy": [[3, 1]],
+		"extraction": [[0, 0]],
+		"enemies": [{"id": "truck_1", "template": "jp_truck_gun", "at": [0, 2], "role": "convoy", "strength": 1, "facing": 0}],
+		"convoy_route": [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2]],
+		"loot": [],
+	})
+	var ctx_k: BaseSupportContext = BaseSupportContext.new()
+	ctx_k.units.append(UnitLoadout.make("p1", "一连", "inf_company", 100, 2, 6, {}, ["inf", "inf", "mg", "inf", "inf"]))
+	var sim_k: BattleSim = BattleSim.create(lv_kill, ctx_k, 109, false)
+	sim_k.auto_write_report = false
+	sim_k.execute({"type": "overwatch", "unit": &"p1"})
+	var evs_k: Array[Dictionary] = sim_k.end_player_phase()
+	var killed_in_ow: bool = false
+	for e2: Dictionary in evs_k:
+		if str(e2["type"]) == "unit_destroyed" and e2["unit"] == &"truck_1":
+			killed_in_ow = true
+	assert_true(killed_in_ow, "overwatch killed 1-step convoy unit mid-move")
+	assert_eq(sim_k.get_state().phase, &"player", "after overwatch kill, returned to player phase")
+	assert_eq(sim_k.get_state().current_round, 2, "after overwatch kill, advanced to round 2")
+
+	# 3) 警戒钉死中断（预先压制到仅剩 1 活跃步）-> 中断移动且正常回到第 2 回合玩家阶段
+	var lv_pin: Dictionary = LevelLoader.fixture_with_defaults({
+		"width": 8, "height": 6, "terrain": rows,
+		"player_deploy": [[3, 1]],
+		"extraction": [[0, 0]],
+		"enemies": [{"id": "e_pin", "template": "jp_escort_squad", "at": [0, 2], "role": "escort"}],
+		"convoy_route": [], "loot": [],
+	})
+	var ctx_p: BaseSupportContext = BaseSupportContext.new()
+	ctx_p.units.append(UnitLoadout.make("p1", "重火力排", "mg_platoon", 80, 0, 8, {}, ["mg", "inf", "mortar", "inf"]))
+	var sim_p: BattleSim = BattleSim.create(lv_pin, ctx_p, 110, false)
+	sim_p.auto_write_report = false
+	sim_p.get_unit(&"e_pin").apply_step_suppressions(3)  # 剩 1 活跃步，警戒一击即钉死
+	sim_p.execute({"type": "overwatch", "unit": &"p1"})
+	sim_p.enemy_ai_override = func(s: BattleSim) -> void:
+		s.execute({"type": "move", "unit": &"e_pin", "to": HexUtil.offset_to_axial(Vector2i(5, 2))})
+	var evs_p: Array[Dictionary] = sim_p.end_player_phase()
+	var ow_int: bool = false
+	for e3: Dictionary in evs_p:
+		if str(e3["type"]) == "overwatch_fired" and bool(e3.get("interrupted", false)):
+			ow_int = true
+	assert_true(ow_int, "overwatch interrupted moving enemy (pin/retreat/kill)")
+	assert_eq(sim_p.get_state().phase, &"player", "after overwatch pin/interrupt, returned to player phase")
+	assert_eq(sim_p.get_state().current_round, 2, "after overwatch pin/interrupt, advanced to round 2")
