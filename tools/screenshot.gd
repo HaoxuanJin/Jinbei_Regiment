@@ -91,6 +91,10 @@ func _apply_mode(bc: BattleController) -> void:
 				bc._sync_all_pieces()
 				bc._refresh_hud()
 				_try_open_any_preview(bc)
+		"drawer":
+			if not pids.is_empty():
+				bc.select_unit(pids[0])
+			bc.hud.toggle_log_drawer()
 		"straggler":
 			_play_until_straggler(bc)
 		"settlement":

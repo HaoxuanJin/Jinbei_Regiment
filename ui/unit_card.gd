@@ -1,62 +1,112 @@
 class_name UnitCard
 extends PanelContainer
-## M2.5 单位详情卡：UoC2 圆点与立体圆角方形特种兵牌 + 6 AP 统一池 + 有效战力 + 弹药/状态 + 连长与词条。
+## M2.6 Headquarters 暗铁钢板单位指挥卡：左侧 76×76 写实肖像 + 地形掩护盾牌 + UoC2 圆点方牌 + 6 格发光 AP 能量格 + 弹药计数 + 紧凑连长词条（悬停看完整履历）。
 
+var _portrait: TextureRect
+var _enemy_badge: Control
+var _enemy_tpl: StringName = &""
 var _name: Label
-var _sub: Label
+var _cover_lb: Label
 var _pip_bar: PipBadgeBar
-var _step_summary: Label
-var _ammo_val: Label
-var _ap_val: Label
+var _ap_bar: Control
+var _ap_cur: float = 6.0
+var _ap_max: float = 6.0
+var _ammo_lb: Label
 var _status_lb: Label
-var _cmd_box: VBoxContainer
+var _cmd_lb: Label
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(335, 0)
+	custom_minimum_size = Vector2(360, 126)
+	add_theme_stylebox_override("panel", UiTheme.steel_panel(10, 8))
+	var root_hb: HBoxContainer = HBoxContainer.new()
+	root_hb.add_theme_constant_override("separation", 10)
+	add_child(root_hb)
+	# 左侧 76×76 写实肖像框（我军照片 / 敌军矢量徽章）
+	var p_frame: PanelContainer = PanelContainer.new()
+	p_frame.custom_minimum_size = Vector2(82, 82)
+	p_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p_frame.add_theme_stylebox_override("panel", UiTheme.steel_sub_panel(2, 2))
+	root_hb.add_child(p_frame)
+	_portrait = TextureRect.new()
+	_portrait.custom_minimum_size = Vector2(76, 76)
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	p_frame.add_child(_portrait)
+	_enemy_badge = Control.new()
+	_enemy_badge.custom_minimum_size = Vector2(76, 76)
+	_enemy_badge.visible = false
+	_enemy_badge.draw.connect(func() -> void:
+		TacticalIcons.draw_enemy_emblem(_enemy_badge, Rect2(Vector2.ZERO, _enemy_badge.size), _enemy_tpl)
+	)
+	p_frame.add_child(_enemy_badge)
+	# 右侧信息列
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
-	add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 4)
+	root_hb.add_child(vb)
 	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
 	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 18)
-	_name.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	_name.add_theme_font_size_override("font_size", 17)
+	_name.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_name)
-	_ap_val = Label.new()
-	_ap_val.add_theme_font_size_override("font_size", 15)
-	_ap_val.add_theme_color_override("font_color", ViewSettings.COL_BLUE)
-	top.add_child(_ap_val)
+	_cover_lb = Label.new()
+	_cover_lb.add_theme_font_size_override("font_size", 12)
+	_cover_lb.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	top.add_child(_cover_lb)
 	vb.add_child(top)
-	_sub = Label.new()
-	_sub.add_theme_font_size_override("font_size", 13)
-	_sub.add_theme_color_override("font_color", ViewSettings.COL_DIM)
-	vb.add_child(_sub)
-	# UoC2 圆点 + 立体圆角方形特种兵牌
+	# UoC2 圆点与立体圆角方牌 + 状态
 	var pip_row: HBoxContainer = HBoxContainer.new()
-	pip_row.add_theme_constant_override("separation", 8)
+	pip_row.add_theme_constant_override("separation", 6)
 	_pip_bar = PipBadgeBar.new()
 	pip_row.add_child(_pip_bar)
-	_step_summary = Label.new()
-	_step_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_step_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_step_summary.add_theme_font_size_override("font_size", 13)
-	pip_row.add_child(_step_summary)
-	vb.add_child(pip_row)
-	var r3: HBoxContainer = HBoxContainer.new()
-	_ammo_val = Label.new()
-	_ammo_val.add_theme_font_size_override("font_size", 14)
-	_ammo_val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r3.add_child(_ammo_val)
 	_status_lb = Label.new()
-	_status_lb.add_theme_font_size_override("font_size", 13)
-	r3.add_child(_status_lb)
-	vb.add_child(r3)
-	vb.add_child(HSeparator.new())
-	_cmd_box = VBoxContainer.new()
-	_cmd_box.add_theme_constant_override("separation", 2)
-	vb.add_child(_cmd_box)
+	_status_lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_lb.add_theme_font_size_override("font_size", 12)
+	pip_row.add_child(_status_lb)
+	vb.add_child(pip_row)
+	# 6 格分节发光 AP 能量格 + 弹药计数
+	var ap_row: HBoxContainer = HBoxContainer.new()
+	ap_row.add_theme_constant_override("separation", 8)
+	_ap_bar = Control.new()
+	_ap_bar.custom_minimum_size = Vector2(150, 16)
+	_ap_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ap_bar.draw.connect(_draw_ap_segments)
+	ap_row.add_child(_ap_bar)
+	_ammo_lb = Label.new()
+	_ammo_lb.add_theme_font_size_override("font_size", 13)
+	_ammo_lb.add_theme_color_override("font_color", UiTheme.TEXT_LIGHT)
+	ap_row.add_child(_ammo_lb)
+	vb.add_child(ap_row)
+	# 紧凑连长与词条（悬停看完整履历）
+	_cmd_lb = Label.new()
+	_cmd_lb.add_theme_font_size_override("font_size", 12)
+	_cmd_lb.add_theme_color_override("font_color", Color(0.68, 0.85, 0.66))
+	_cmd_lb.clip_text = true
+	vb.add_child(_cmd_lb)
 	visible = false
+
+
+func _draw_ap_segments() -> void:
+	var segs: int = maxi(1, int(round(_ap_max)))
+	var gap: float = 3.0
+	var sw: float = (_ap_bar.size.x - gap * float(segs - 1) - 34.0) / float(segs)
+	for i: int in segs:
+		var x: float = float(i) * (sw + gap)
+		var rect: Rect2 = Rect2(x, 3.0, sw, 10.0)
+		var fill: float = clampf(_ap_cur - float(i), 0.0, 1.0)
+		_ap_bar.draw_rect(rect, Color(0.05, 0.06, 0.07, 0.95), true)
+		if fill > 0.05:
+			var fcol: Color = Color(0.32, 0.78, 0.44) if _ap_cur >= 2.0 else UiTheme.BRONZE_GOLD
+			_ap_bar.draw_rect(Rect2(x, 3.0, sw * fill, 10.0), fcol, true)
+			_ap_bar.draw_line(Vector2(x, 4.0), Vector2(x + sw * fill, 4.0), Color(1, 1, 1, 0.35), 1.0)
+		_ap_bar.draw_rect(rect, UiTheme.STEEL_BORDER_HI, false, 1.0)
+	var f: Font = get_theme_default_font()
+	var ap_txt: String = "%s/%s" % [fmt_ap(_ap_cur), fmt_ap(_ap_max)]
+	_ap_bar.draw_string(f, Vector2(_ap_bar.size.x - 30.0, 12.0), ap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiTheme.BRONZE_GOLD)
 
 
 static func fmt_ap(v: float) -> String:
@@ -74,74 +124,55 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 		var tw: Tween = create_tween()
 		tw.tween_property(self, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var is_p: bool = u.faction == &"player"
+	var ptex: Texture2D = UiTheme.get_unit_portrait(u.id, u.template) if is_p else null
+	if ptex != null:
+		_portrait.texture = ptex
+		_portrait.visible = true
+		_enemy_badge.visible = false
+	else:
+		_portrait.visible = false
+		_enemy_tpl = u.template
+		_enemy_badge.visible = true
+		_enemy_badge.queue_redraw()
 	_name.text = u.name
-	_name.add_theme_color_override("font_color", ViewSettings.COL_GOLD if is_p else Color(1.0, 0.55, 0.45))
-	var max_a: float = u.effective_max_ap()
-	_ap_val.text = "AP %s/%s" % [fmt_ap(u.ap), fmt_ap(max_a)]
-	var cov_str: String = "%d" % cover if cover != 0 else "0"
-	var eff_s: float = u.effective_strength()
-	_sub.text = "%s  |  有效战力 %.1f  |  %s (掩护 %s)" % [
-		"我军" if is_p else "日军", eff_s, terrain_name, cov_str
-	]
-	_pip_bar.set_steps(u.steps, u.faction, 18.0)
-	var act_n: int = u.active_steps()
-	var tot_n: int = u.total_steps()
-	var sup_n: int = u.suppressed_steps()
-	_step_summary.text = "活跃 %d/%d 步%s" % [act_n, tot_n, ("（压制 %d）" % sup_n) if sup_n > 0 else ""]
-	_step_summary.add_theme_color_override("font_color", ViewSettings.COL_RED if u.pinned else ViewSettings.COL_TEXT)
-	_ammo_val.text = "弹药：%s" % ("充足" if not is_p else ("%d/%d" % [u.ammo, u.ammo_cap()]))
+	_name.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if is_p else Color(0.95, 0.48, 0.40))
+	var cov_s: String = "%d" % cover if cover != 0 else "0"
+	_cover_lb.text = "%s 掩护%s" % [terrain_name, cov_s]
+	_pip_bar.set_steps(u.steps, u.faction, 16.0)
+	_ap_cur = u.ap
+	_ap_max = u.effective_max_ap()
+	_ap_bar.queue_redraw()
+	_ammo_lb.text = "弹药 %s" % ("充足" if not is_p else ("%d/%d" % [u.ammo, u.ammo_cap()]))
 	var tags: Array[String] = []
 	if u.pinned:
-		tags.append("【钉死】")
+		tags.append("钉死")
 	if u.overwatch:
-		tags.append("【警戒】")
+		tags.append("警戒")
 	if u.entrenched:
 		tags.append("散兵坑")
 	if u.intel_marked:
-		tags.append("情报弱点+1")
+		tags.append("弱点+1")
 	if u.is_dragging():
-		tags.append("拖拽:%s" % (asset_name if asset_name != "" else String(u.dragging)))
+		tags.append("拖:%s" % (asset_name if asset_name != "" else String(u.dragging)))
 	elif not u.has_fired and is_p:
 		tags.append("隐蔽")
-	if u.can_drag and not u.is_dragging():
-		tags.append("可拖拽")
 	_status_lb.text = " ".join(tags)
-	_status_lb.add_theme_color_override("font_color", ViewSettings.COL_RED if u.pinned else ViewSettings.COL_GOLD)
-	for c: Node in _cmd_box.get_children():
-		c.queue_free()
+	_status_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if u.pinned else UiTheme.BRONZE_GOLD)
 	if not u.commander.is_empty():
-		var cn: Label = Label.new()
-		cn.text = "连长：%s  （老兵 %d）" % [str(u.commander.get("name", "无名")), u.veterancy]
-		cn.add_theme_font_size_override("font_size", 14)
-		cn.add_theme_color_override("font_color", ViewSettings.COL_TEXT)
-		_cmd_box.add_child(cn)
-		var orig: String = str(u.commander.get("origin", ""))
-		if orig != "":
-			var ol: Label = Label.new()
-			ol.text = orig
-			ol.add_theme_font_size_override("font_size", 12)
-			ol.add_theme_color_override("font_color", ViewSettings.COL_DIM)
-			ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_cmd_box.add_child(ol)
+		var cname: String = str(u.commander.get("name", "无名"))
+		var origin: String = str(u.commander.get("origin", ""))
+		var t_names: Array[String] = []
+		var t_tips: Array[String] = []
 		var traits: Variant = u.commander.get("traits", [])
-		if traits is Array and not (traits as Array).is_empty():
-			var parts: Array[String] = []
-			for tr: Variant in traits:
+		if traits is Array:
+			for tr: Variant in traits as Array:
 				if tr is Dictionary:
 					var lbl: String = str((tr as Dictionary).get("label", ""))
-					var desc: String = str((tr as Dictionary).get("desc", ""))
-					parts.append("【%s】%s" % [lbl, desc])
-			var tl: Label = Label.new()
-			tl.text = "  ".join(parts)
-			tl.add_theme_font_size_override("font_size", 12)
-			tl.add_theme_color_override("font_color", ViewSettings.COL_GREEN)
-			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_cmd_box.add_child(tl)
-	elif not is_p:
-		var rl: Label = Label.new()
+					t_names.append("【%s】" % lbl)
+					t_tips.append("【%s】%s" % [lbl, str((tr as Dictionary).get("desc", ""))])
+		_cmd_lb.text = "连长:%s(★%d) %s" % [cname, u.veterancy, "".join(t_names)]
+		tooltip_text = "连长：%s（老兵 %d）\n%s\n%s" % [cname, u.veterancy, origin, "\n".join(t_tips)]
+	else:
 		var role_cn: Dictionary = {&"convoy": "运输车队", &"escort": "护卫分队", &"static": "据点守备", &"reinforcement": "增援分队"}
-		var extra: String = "  |  侧翼+1 / 背面+2 破防" if u.has_facing else ""
-		rl.text = "敌军编制：%s%s" % [str(role_cn.get(u.role, "日军分队")), extra]
-		rl.add_theme_font_size_override("font_size", 12)
-		rl.add_theme_color_override("font_color", ViewSettings.COL_DIM)
-		_cmd_box.add_child(rl)
+		_cmd_lb.text = "敌军：%s%s" % [str(role_cn.get(u.role, "日军分队")), " | 侧+1/背+2" if u.has_facing else ""]
+		tooltip_text = _cmd_lb.text

@@ -44,7 +44,6 @@ func _draw() -> void:
 		return
 	var x: float = 2.0
 	var cy: float = size.y * 0.5
-	var f: Font = get_theme_default_font()
 	var base_active: Color = Color(0.42, 0.72, 0.94) if faction == &"player" else Color(0.88, 0.36, 0.28)
 	var base_border: Color = Color(0.85, 0.94, 1.0) if faction == &"player" else Color(1.0, 0.78, 0.70)
 	for raw: Variant in steps:
@@ -65,11 +64,9 @@ func _draw() -> void:
 				draw_circle(c, r, Color(0.10, 0.09, 0.08, 0.88))
 				draw_arc(c, r, 0, TAU, 18, base_active.darkened(0.25), 1.8, true)
 		else:
-			# 立体圆角方形特种兵牌
+			# 立体圆角方形特种兵牌（纯 2D 矢量符号，零缺字形）
 			var rect: Rect2 = Rect2(x, cy - pip_size * 0.5, pip_size, pip_size)
 			var col: Color = SPECIAL_COLORS.get(kind, base_active)
-			var sym: String = str(SPECIAL_SYMBOLS.get(kind, "?"))
-			# 底部投影
 			draw_rect(Rect2(rect.position + Vector2(0, 1.5), rect.size), Color(0, 0, 0, 0.75), true)
 			if active:
 				var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -81,7 +78,6 @@ func _draw() -> void:
 				sb.border_width_bottom = 2
 				sb.set_corner_radius_all(3)
 				draw_style_box(sb, rect)
-				# 顶部斜面高光条
 				draw_rect(Rect2(rect.position + Vector2(2, 1.5), Vector2(rect.size.x - 4, 2.5)), Color(1, 1, 1, 0.35), true)
 			else:
 				var sb2: StyleBoxFlat = StyleBoxFlat.new()
@@ -90,8 +86,6 @@ func _draw() -> void:
 				sb2.set_border_width_all(1)
 				sb2.set_corner_radius_all(3)
 				draw_style_box(sb2, rect)
-			var fs: int = maxi(10, int(pip_size * 0.72))
-			var ts: Vector2 = f.get_string_size(sym, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
 			var tc: Color = Color(1.0, 0.98, 0.92) if active else Color(0.52, 0.50, 0.46)
-			draw_string(f, Vector2(rect.position.x + (rect.size.x - ts.x) * 0.5, cy + ts.y * 0.32), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
+			TacticalIcons.draw_special_symbol(self, rect, kind, tc)
 		x += pip_size + spacing

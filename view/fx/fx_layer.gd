@@ -302,9 +302,10 @@ func slash_arc(p: Vector3, dir: Vector3) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-## M2 点击移动目标确认涟漪
+## M2.6 点击移动/确认开火双环脉冲确认波纹
 func move_ripple(p: Vector3) -> void:
-	_shock_ring(p + Vector3(0, 0.05, 0), Color(0.45, 0.92, 1.0, 0.9), 0.88, 0.36)
+	_shock_ring(p + Vector3(0, 0.05, 0), Color(0.45, 0.92, 1.0, 0.95), 0.92, 0.34)
+	_shock_ring(p + Vector3(0, 0.08, 0), Color(0.95, 0.78, 0.35, 0.85), 0.62, 0.26)
 
 
 ## M2 警戒伏击金色扇形扫描波纹

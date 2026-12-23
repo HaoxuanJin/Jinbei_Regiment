@@ -54,8 +54,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if sim != null and hud != null and hud.plate_layer != null and cam_rig != null:
-		hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
+	if sim != null and hud != null and cam_rig != null:
+		if hud.plate_layer != null:
+			hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
+		if hud.minimap != null:
+			hud.minimap.update_map(sim.get_state(), board, cam_rig.focus, cam_rig.distance, selected_unit)
 
 
 func _build_scene_nodes() -> void:
@@ -90,6 +93,7 @@ func _build_scene_nodes() -> void:
 	hud.deploy_rotate_pressed.connect(_on_deploy_rotate_pressed)
 	hud.undo_pressed.connect(_on_undo_pressed)
 	hud.threat_toggled.connect(_on_threat_toggled)
+	hud.minimap_jump.connect(func(wp: Vector3) -> void: cam_rig.look_at_point(wp))
 	hud.withdraw_all_confirmed.connect(_on_withdraw_all)
 	hud.attack_confirmed.connect(_on_attack_confirmed)
 	hud.attack_cancelled.connect(_on_attack_cancelled)
@@ -335,6 +339,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.btn_threat.button_pressed = not hud.btn_threat.button_pressed
 					get_viewport().set_input_as_handled()
 					return
+				KEY_L:
+					hud.toggle_log_drawer()
+					get_viewport().set_input_as_handled()
+					return
 				KEY_Z:
 					_on_undo_pressed()
 					get_viewport().set_input_as_handled()
@@ -464,13 +472,17 @@ func _on_hover_changed(picked: Dictionary) -> void:
 			if bubble != "":
 				board.show_lock_reticle(eu.hex)
 				hud.show_hover_bubble(mp, bubble)
-			hud.set_tip("%s（兵力 %d | 压制 %d/10）— 左键直接开火预览" % [eu.name, eu.strength, eu.suppression])
+				TacticalCursor.apply(&"melee" if active_order == &"melee" else &"attack")
+			else:
+				TacticalCursor.apply(&"default")
+			hud.set_tip("%s（活跃 %d/%d 步）— 左键直接开火预览" % [eu.name, eu.active_steps(), eu.total_steps()])
 			return
 	if inspected_enemy != &"":
 		inspected_enemy = &""
 		_refresh_enemy_overlay()
 	# 2) 悬停蓝色可达格：绘制折线路径 + AP 消耗 + 落点战术气泡
 	if active_order == &"move" and selected_unit != &"" and reachable.has(h):
+		TacticalCursor.apply(&"move")
 		var path: Array[Vector2i] = sim.get_move_path(selected_unit, h)
 		if path.size() >= 2:
 			board.show_path(path)
@@ -486,8 +498,10 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		var info: Dictionary = sim.get_attack_range_info(selected_unit, active_order)
 		var blocked: Array = info.get("in_range_blocked", [])
 		if blocked.has(h):
+			TacticalCursor.apply(&"blocked")
 			hud.set_tip("视线受阻：该格被高粱地/村院或砖石炮楼遮挡")
 			return
+	TacticalCursor.apply(&"engineer" if active_order == &"sabotage_road" else &"default")
 	var base_info: String = "%s（掩护 %d）" % [state.terrain_name(h), state.cover_at(h)]
 	if state.has_wreck(h):
 		base_info += " [车辆残骸 -1 掩护]"
@@ -761,6 +775,7 @@ func _on_order_selected(oid: StringName) -> void:
 
 
 func _open_attack_preview(uid: StringName, order_id: StringName, tid: StringName) -> void:
+	Sfx.play(&"ui_bolt_rack")
 	var preview: AttackPreview = sim.preview_attack(uid, order_id, tid)
 	pending_order = order_id
 	pending_target = tid
@@ -769,7 +784,7 @@ func _open_attack_preview(uid: StringName, order_id: StringName, tid: StringName
 	var tgt: UnitState = state.get_unit(tid)
 	var olabel: String = str(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
 	var avail: Array[Dictionary] = _available_orders_for_target(tid)
-	hud.preview_panel.show_preview(olabel, att.name if att else String(uid), tgt.name if tgt else String(tid), preview, avail, order_id)
+	hud.preview_panel.show_preview_vs(olabel, att, tgt, preview, avail, order_id)
 
 
 func _on_preview_order_switched(oid: StringName) -> void:
@@ -785,6 +800,9 @@ func _on_preview_order_switched(oid: StringName) -> void:
 func _on_attack_confirmed() -> void:
 	if busy or selected_unit == &"" or pending_order == &"" or pending_target == &"":
 		return
+	Sfx.play(&"ui_bolt_rack")
+	if unit_pieces.has(pending_target):
+		fx.move_ripple((unit_pieces[pending_target] as Piece).position)
 	var cmd: Dictionary = {"type": "attack", "unit": selected_unit, "order": pending_order, "target": pending_target}
 	hud.preview_panel.hide_preview()
 	hud.hide_hover_bubble()
@@ -816,7 +834,7 @@ func _on_threat_toggled(on: bool) -> void:
 func _on_start_battle_pressed() -> void:
 	if busy or sim == null or sim.get_state().phase != &"deployment":
 		return
-	Sfx.play(&"deploy_start")
+	Sfx.play(&"ui_stamp_confirm")
 	_execute_cmd({"type": "start_battle"})
 
 
@@ -826,14 +844,14 @@ func _on_deploy_rotate_pressed() -> void:
 	var u: UnitState = sim.get_state().get_unit(selected_unit)
 	if u == null:
 		return
-	Sfx.play(&"ui_click")
+	Sfx.play(&"ui_mech_click")
 	_execute_cmd({"type": "deploy_face", "unit": selected_unit, "facing": (u.facing + 1) % 6})
 
 
 func _on_end_turn_pressed() -> void:
 	if busy:
 		return
-	Sfx.play(&"ui_click")
+	Sfx.play(&"ui_stamp_confirm")
 	hud.preview_panel.hide_preview()
 	hud.hide_hover_bubble()
 	select_unit(&"")
@@ -953,7 +971,7 @@ func _refresh_hud() -> void:
 		var su: UnitState = state.get_unit(selected_unit)
 		if su != null and su.is_active():
 			u_orders = su.orders
-	hud.refresh_orders(legal_orders if selected_unit != &"" else [], active_order, busy, u_orders)
+	hud.refresh_orders(legal_orders if selected_unit != &"" else [], active_order, busy, u_orders, sim.can_undo_move())
 	if selected_unit != &"":
 		var u: UnitState = state.get_unit(selected_unit)
 		if u != null and u.is_active():
