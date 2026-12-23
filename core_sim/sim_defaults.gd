@@ -1,6 +1,6 @@
 class_name SimDefaults
 extends RefCounted
-## M1.5 内置默认数据（6 AP 统一池 + 纯 UoC2 有效兵力比）。data/*.json 缺失时兜底，也供单元测试做稳定夹具。
+## M2.5 内置默认数据（UoC2 离散步数队列 + 6 AP 统一池 + 溃军俘虏）。data/*.json 缺失时兜底，也供单元测试做稳定夹具。
 
 
 static func terrain_table() -> Dictionary:
@@ -21,6 +21,8 @@ static func terrain_table() -> Dictionary:
 
 static func orders_data() -> Dictionary:
 	return {
+		"step_weights": {"inf": 1.0, "mg": 1.35, "sword": 1.25, "eng": 1.1, "mortar": 1.3, "armor": 1.2, "vehicle": 0.8},
+		"stragglers": {"enemy_spawn_chance": 0.35, "player_spawn_chance": 0.25, "enemy_shatter_spawn_chance": 0.70, "pow_ammo_bonus": 1, "pow_alert_delta": -1, "pow_intel_shift": 1},
 		"uoc2": {
 			"supp_eff_per_point": 0.06, "supp_eff_min": 0.35, "odds_log_base": 1.5,
 			"base_odds_min": -4.0, "base_odds_max": 4.0, "shift_step": 0.55,
@@ -28,19 +30,19 @@ static func orders_data() -> Dictionary:
 			"dmg_base_intercept": 0.16, "dmg_base_slope": 0.085, "dmg_ratio_min": 0.04, "dmg_ratio_max": 0.72,
 			"zero_dmg_odds_threshold": -3.5, "supp_base_intercept": 2.2, "supp_base_slope": 0.65,
 			"bugle_odds_threshold": 3.5, "bugle_melee_odds_threshold": 2.8, "bugle_damage_bonus": 0.20,
-			"bugle_splash_supp": 3, "retreat_odds_threshold": 2.2, "retreat_loss_ratio": 0.35,
-			"shatter_extra_loss_ratio": 0.40,
+			"bugle_splash_supp": 1, "retreat_odds_threshold": 2.2, "retreat_loss_ratio": 0.35,
+			"shatter_extra_kills": 1,
 		},
 		"orders": {
-			"feint": {"name": "佯攻牵制", "kind": "attack", "ap": 2.0, "ammo": 1, "range": 3, "alert": 1, "attack_mult": 0.75, "damage_scale": 0.45, "supp_scale": 1.0, "supp_add": 2, "breaks_overwatch": true, "requires_tags": [], "forbid_dragging": false},
+			"feint": {"name": "佯攻牵制", "kind": "attack", "ap": 2.0, "ammo": 1, "range": 3, "alert": 1, "attack_mult": 0.75, "damage_scale": 0.45, "supp_scale": 1.0, "supp_add": 1, "breaks_overwatch": true, "requires_tags": [], "forbid_dragging": false},
 			"volley": {"name": "精准齐射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 3, "alert": 2, "attack_mult": 1.0, "damage_scale": 1.0, "supp_scale": 1.0, "supp_add": 0, "requires_tags": [], "forbid_dragging": true},
-			"mg_suppress": {"name": "机枪火力覆盖", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 5, "alert": 3, "attack_mult": 1.15, "damage_scale": 0.6, "supp_scale": 1.5, "supp_add": 1, "breaks_overwatch": true, "requires_tags": ["mg"], "forbid_dragging": true},
+			"mg_suppress": {"name": "机枪火力覆盖", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 5, "alert": 3, "attack_mult": 1.15, "damage_scale": 0.6, "supp_scale": 1.5, "supp_add": 1, "breaks_overwatch": true, "requires_tags": [], "requires_active_step": "mg", "forbid_dragging": true},
 			"ambush": {"name": "沟壑奇袭", "kind": "attack", "ap": 3.0, "ammo": 1, "range": 2, "alert": 1, "attack_mult": 1.15, "damage_scale": 1.15, "supp_scale": 1.1, "supp_add": 1, "requires_tags": [], "forbid_dragging": true, "requires_concealed_terrain": true, "requires_unfired": true},
 			"melee": {"name": "手榴弹+白刃", "kind": "attack", "ap": 3.0, "ammo": 0, "range": 1, "alert": 1, "attack_mult": 1.25, "damage_scale": 1.35, "supp_scale": 1.0, "supp_add": 1, "requires_tags": [], "forbid_dragging": true, "forbid_pinned": true, "ignores_cover": true, "burns_sorghum": true, "has_counter": true},
-			"grenadier": {"name": "掷弹筒压制", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 4, "alert": 2, "attack_mult": 0.85, "damage_scale": 0.65, "supp_scale": 1.15, "supp_add": 1, "requires_tags": ["grenadier"], "forbid_dragging": true, "indirect": true, "burns_sorghum": true, "splash_adjacent_supp": 2},
+			"grenadier": {"name": "迫击炮/掷弹筒曲射", "kind": "attack", "ap": 3.0, "ammo": 2, "range": 4, "alert": 2, "attack_mult": 0.9, "damage_scale": 0.75, "supp_scale": 1.2, "supp_add": 1, "requires_tags": [], "requires_active_step": "mortar", "forbid_dragging": true, "indirect": true, "burns_sorghum": true, "splash_adjacent_supp": 1},
 			"overwatch": {"name": "警戒伏击", "kind": "overwatch", "ap": 2.0, "ammo": 0, "trigger_ammo": 1, "alert": 0, "intercept_attack_mult": 0.9, "intercept_damage_scale": 0.8, "intercept_supp_scale": 1.1, "forbid_dragging": true, "forbid_pinned": true},
 			"entrench": {"name": "构筑掩体", "kind": "entrench", "ap": 2.0, "ammo": 0, "alert": 0, "allowed_terrains": ["L", "G", "S", "H"], "cover_bonus": -1, "forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"]},
-			"sabotage_road": {"name": "破坏公路", "kind": "sabotage_road", "ap": 2.0, "ammo": 0, "alert": 1, "max_distance": 1, "target_terrain": "R", "result_terrain": "R_BROKEN", "forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"]},
+			"sabotage_road": {"name": "工兵破路", "kind": "sabotage_road", "ap": 2.0, "ammo": 0, "alert": 1, "max_distance": 1, "target_terrain": "R", "result_terrain": "R_BROKEN", "requires_active_step": "eng", "forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"]},
 			"move": {"name": "移动", "kind": "move", "ap": 0.0, "ammo": 0, "alert": 0, "forbid_pinned": true},
 			"drag_attach": {"name": "挂钩拖拽", "kind": "drag", "ap": 2.0, "ammo": 0, "alert": 0, "requires_can_drag": true, "forbid_pinned": true, "max_distance": 1},
 			"drag_release": {"name": "放下", "kind": "drag", "ap": 1.0, "ammo": 0, "alert": 0},
@@ -53,6 +55,8 @@ static func orders_data() -> Dictionary:
 			"ambush_first_strike": {"value": 2, "label": "伏击隐蔽首击"},
 			"flank_facing": {"value": 1, "label": "侧翼打击"},
 			"rear_facing": {"value": 2, "label": "背面破防"},
+			"eng_vs_blockhouse": {"value": 3, "label": "工兵爆破炮楼"},
+			"pow_intel": {"value": 1, "label": "俘虏情报破绽"},
 			"dragging": {"value": -1, "label": "拖拽中"},
 			"veterancy": {"value": 1, "threshold": 2, "label": "老兵"},
 			"enemy_accuracy": {"value": 1, "label": "日军精度"},
@@ -63,8 +67,9 @@ static func orders_data() -> Dictionary:
 			"cover_label": "目标地形掩护",
 		},
 		"rules": {
-			"default_max_ap": 6.0, "drag_max_ap": 4.0, "supp_max": 10, "pin_threshold": 10,
-			"supp_recovery_default": 3, "kill_ammo_refill": 2, "ammo_cap_bonus": 2,
+			"default_max_ap": 6.0, "drag_max_ap": 4.0, "men_per_step": 20,
+			"step_recovery_default": 1, "rest_extra_step_recovery": 1, "steady_extra_step_recovery": 1,
+			"kill_ammo_refill": 2, "ammo_cap_bonus": 2,
 			"wreck_infantry_extra_ap": 0.5, "wreck_cover": -1, "village_ruin_odds_threshold": 2.5,
 		},
 	}
@@ -72,15 +77,15 @@ static func orders_data() -> Dictionary:
 
 static func unit_templates() -> Dictionary:
 	return {
-		"inf_company": {"name": "步兵连", "faction": "player", "tags": ["infantry_company", "infantry"], "strength": 80, "max_ap": 6.0, "drag_max_ap": 4.0, "def_mult": 1.0, "has_facing": false, "default_facing": 5, "ammo": 6, "can_drag": true, "orders": ["feint", "volley", "ambush", "melee", "overwatch", "entrench", "sabotage_road"], "modifiers": [], "suppression_recovery": 3},
-		"sword_company": {"name": "大刀突击连", "faction": "player", "tags": ["sword", "infantry"], "strength": 70, "max_ap": 6.0, "def_mult": 1.0, "has_facing": false, "default_facing": 5, "ammo": 4, "can_drag": false, "orders": ["feint", "volley", "ambush", "melee", "overwatch", "entrench", "sabotage_road"], "modifiers": [{"order": "melee", "value": 2, "label": "大刀连白刃"}], "suppression_recovery": 3},
-		"mg_platoon": {"name": "重机枪排", "faction": "player", "tags": ["mg", "infantry"], "strength": 30, "max_ap": 6.0, "def_mult": 1.05, "has_facing": true, "default_facing": 5, "ammo": 8, "can_drag": false, "orders": ["feint", "mg_suppress", "ambush", "melee", "overwatch", "entrench"], "modifiers": [{"order": "melee", "value": -1, "label": "机枪排白刃弱"}], "suppression_recovery": 3},
-		"jp_truck_gun": {"name": "炮车（载九二式步兵炮）", "faction": "enemy", "tags": ["vehicle", "truck", "convoy"], "strength": 35, "max_ap": 8.0, "def_mult": 0.7, "has_facing": true, "default_facing": 0, "ammo": 99, "road_only": true, "spawns_wreck": true, "orders": ["feint"], "on_destroyed": {"spawn_asset": "type92_gun", "count": 1, "spawn_wreck": true}},
-		"jp_truck_supply": {"name": "粮弹卡车", "faction": "enemy", "tags": ["vehicle", "truck", "convoy"], "strength": 35, "max_ap": 8.0, "def_mult": 0.7, "has_facing": true, "default_facing": 0, "ammo": 99, "road_only": true, "spawns_wreck": true, "orders": ["feint"], "on_destroyed": {"spawn_asset": "supply_crate", "count": 2, "spawn_wreck": true}},
-		"jp_sidecar": {"name": "边三轮摩托（机枪）", "faction": "enemy", "tags": ["vehicle", "motorcycle", "convoy", "mg"], "strength": 30, "max_ap": 8.0, "def_mult": 0.85, "has_facing": true, "default_facing": 0, "ammo": 99, "spawns_wreck": true, "delay_reinforcement": 1, "orders": ["feint", "mg_suppress", "overwatch"], "on_destroyed": {"spawn_wreck": true, "delay_reinforcement": 1}},
-		"jp_escort_squad": {"name": "护卫步兵分队（带掷弹筒）", "faction": "enemy", "tags": ["enemy_inf", "infantry", "grenadier", "escort"], "strength": 60, "max_ap": 6.0, "def_mult": 1.0, "has_facing": false, "default_facing": 2, "ammo": 99, "orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"]},
-		"jp_blockhouse": {"name": "砖石炮楼守备队", "faction": "enemy", "tags": ["static", "blockhouse", "mg"], "strength": 60, "max_ap": 6.0, "def_mult": 1.45, "has_facing": true, "default_facing": 3, "ammo": 99, "immobile": true, "delay_reinforcement": 1, "orders": ["feint", "mg_suppress", "overwatch"], "suppression_recovery": 4, "on_destroyed": {"terrain_to": "V", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1}},
-		"jp_motor_squad": {"name": "摩托化步兵分队", "faction": "enemy", "tags": ["enemy_inf", "infantry", "motorized", "reinforcement"], "strength": 60, "max_ap": 6.0, "def_mult": 1.0, "has_facing": false, "default_facing": 3, "ammo": 99, "orders": ["feint", "volley", "melee", "overwatch", "entrench"]},
+		"inf_company": {"name": "步兵连", "faction": "player", "tags": ["infantry_company", "infantry"], "strength": 100, "steps": ["inf", "inf", "mg", "inf", "inf"], "max_ap": 6.0, "drag_max_ap": 4.0, "def_mult": 1.0, "has_facing": false, "default_facing": 5, "ammo": 6, "can_drag": true, "orders": ["feint", "volley", "mg_suppress", "ambush", "melee", "overwatch", "entrench", "sabotage_road"], "modifiers": [], "suppression_recovery": 1},
+		"sword_company": {"name": "大刀突击连", "faction": "player", "tags": ["sword", "infantry"], "strength": 100, "steps": ["inf", "inf", "sword", "inf", "sword"], "max_ap": 6.0, "def_mult": 1.0, "has_facing": false, "default_facing": 5, "ammo": 4, "can_drag": false, "orders": ["feint", "volley", "ambush", "melee", "overwatch", "entrench"], "modifiers": [{"order": "melee", "value": 2, "label": "大刀连白刃", "requires_active_step": "sword"}], "suppression_recovery": 1},
+		"mg_platoon": {"name": "团属重火力排", "faction": "player", "tags": ["mg", "mortar", "infantry"], "strength": 80, "steps": ["mg", "inf", "mortar", "inf"], "max_ap": 6.0, "def_mult": 1.05, "has_facing": true, "default_facing": 5, "ammo": 8, "can_drag": false, "orders": ["feint", "mg_suppress", "grenadier", "ambush", "melee", "overwatch", "entrench"], "modifiers": [{"order": "melee", "value": -1, "label": "重火力排白刃弱"}], "suppression_recovery": 1},
+		"jp_truck_gun": {"name": "炮车（载九二式步兵炮）", "faction": "enemy", "tags": ["vehicle", "truck", "convoy"], "strength": 60, "steps": ["vehicle", "vehicle", "vehicle"], "max_ap": 8.0, "def_mult": 1.0, "has_facing": true, "default_facing": 0, "ammo": 99, "road_only": true, "spawns_wreck": true, "orders": ["feint"], "suppression_recovery": 1, "on_destroyed": {"spawn_asset": "type92_gun", "count": 1, "spawn_wreck": true}},
+		"jp_truck_supply": {"name": "粮弹卡车", "faction": "enemy", "tags": ["vehicle", "truck", "convoy"], "strength": 60, "steps": ["vehicle", "vehicle", "vehicle"], "max_ap": 8.0, "def_mult": 1.0, "has_facing": true, "default_facing": 0, "ammo": 99, "road_only": true, "spawns_wreck": true, "orders": ["feint"], "suppression_recovery": 1, "on_destroyed": {"spawn_asset": "supply_crate", "count": 2, "spawn_wreck": true}},
+		"jp_sidecar": {"name": "边三轮摩托（机枪）", "faction": "enemy", "tags": ["vehicle", "motorcycle", "convoy", "mg"], "strength": 40, "steps": ["armor", "vehicle"], "max_ap": 8.0, "def_mult": 1.05, "has_facing": true, "default_facing": 0, "ammo": 99, "spawns_wreck": true, "delay_reinforcement": 1, "orders": ["feint", "mg_suppress", "overwatch"], "suppression_recovery": 1, "on_destroyed": {"spawn_wreck": true, "delay_reinforcement": 1}},
+		"jp_escort_squad": {"name": "护卫步兵分队（带掷弹筒）", "faction": "enemy", "tags": ["enemy_inf", "infantry", "grenadier", "mortar", "escort"], "strength": 80, "steps": ["inf", "inf", "mortar", "inf"], "max_ap": 6.0, "def_mult": 1.2, "has_facing": false, "default_facing": 2, "ammo": 99, "orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"], "suppression_recovery": 1},
+		"jp_blockhouse": {"name": "砖石炮楼守备队", "faction": "enemy", "tags": ["static", "blockhouse", "mg"], "strength": 80, "steps": ["mg", "inf", "mg", "inf"], "max_ap": 6.0, "def_mult": 1.5, "has_facing": true, "default_facing": 3, "ammo": 99, "immobile": true, "delay_reinforcement": 1, "orders": ["feint", "mg_suppress", "overwatch"], "suppression_recovery": 2, "on_destroyed": {"terrain_to": "V", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1}},
+		"jp_motor_squad": {"name": "摩托化步兵分队", "faction": "enemy", "tags": ["enemy_inf", "infantry", "motorized", "grenadier", "mortar", "reinforcement"], "strength": 80, "steps": ["inf", "inf", "mortar", "inf"], "max_ap": 6.0, "def_mult": 1.2, "has_facing": false, "default_facing": 3, "ammo": 99, "orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"], "suppression_recovery": 1},
 	}
 
 
@@ -97,10 +102,10 @@ static func items_table() -> Dictionary:
 
 static func roster() -> Array:
 	return [
-		{"id": "c1_1", "name": "一营一连", "template": "inf_company", "strength": 80, "veterancy": 1, "ammo": 6},
-		{"id": "c1_2", "name": "一营二连", "template": "inf_company", "strength": 75, "veterancy": 0, "ammo": 6},
-		{"id": "sword", "name": "大刀突击连", "template": "sword_company", "strength": 70, "veterancy": 2, "ammo": 4},
-		{"id": "hmg", "name": "重机枪排", "template": "mg_platoon", "strength": 30, "veterancy": 1, "ammo": 8},
+		{"id": "c1_1", "name": "一营一连", "template": "inf_company", "strength": 100, "veterancy": 1, "ammo": 6, "steps": ["inf", "inf", "mg", "inf", "inf"]},
+		{"id": "c1_2", "name": "一营二连", "template": "inf_company", "strength": 100, "veterancy": 0, "ammo": 6, "steps": ["inf", "inf", "eng", "inf", "inf"]},
+		{"id": "sword", "name": "大刀突击连", "template": "sword_company", "strength": 100, "veterancy": 2, "ammo": 4, "steps": ["inf", "inf", "sword", "inf", "sword"]},
+		{"id": "hmg", "name": "团属重火力排", "template": "mg_platoon", "strength": 80, "veterancy": 1, "ammo": 8, "steps": ["mg", "inf", "mortar", "inf"]},
 	]
 
 
@@ -119,7 +124,7 @@ static func fixture_level() -> Dictionary:
 			"LLVLLLLLLLLVLL",
 			"LLLLLWWLLLLLLL",
 		],
-		"player_deploy": [[4, 4], [5, 4], [7, 4], [8, 4], [3, 3], [6, 3]],
+		"player_deploy": [[4, 4], [5, 4], [7, 4], [8, 4], [3, 3], [6, 3], [3, 4], [6, 4]],
 		"extraction": [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]],
 		"turn_limit": 14,
 		"convoy_speed": 4,

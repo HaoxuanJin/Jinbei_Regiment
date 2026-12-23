@@ -5,7 +5,7 @@ extends TestCase
 func test_reinforcement_clock_and_alert_thresholds() -> void:
 	var lv: Dictionary = LevelLoader.fixture_with_defaults({"turn_limit": 14})
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(11))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 11)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 11, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
 	# 初始警戒 0，基准第 9 回合到达，提前 3 回合（第 6 回合预警）
@@ -24,7 +24,7 @@ func test_reinforcement_clock_and_alert_thresholds() -> void:
 	# 高警戒（开局 alert_modifier = 12 -> 过 3 个阈值 4/8/12 -> 提前 3 回合到第 6 回合；不早于第 5 回合）
 	var ctx2: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(12))
 	ctx2.alert_modifier = 12
-	var sim2: BattleSim = BattleSim.create(lv, ctx2, 12)
+	var sim2: BattleSim = BattleSim.create(lv, ctx2, 12, false)
 	sim2.auto_write_report = false
 	sim2.enemy_ai_override = func(_s: BattleSim) -> void: pass
 	assert_eq(sim2.get_state().next_reinforcement_round(), 6, "3 thresholds -> arrive round 6")
@@ -40,7 +40,7 @@ func test_reinforcement_clock_and_alert_thresholds() -> void:
 func test_turn_limit_14_encirclement() -> void:
 	var lv: Dictionary = LevelLoader.fixture_with_defaults({"turn_limit": 14})
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(33))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 33)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 33, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
 	var enc: int = 0
@@ -62,7 +62,7 @@ func test_determinism_same_seed_same_result() -> void:
 	var lv: Dictionary = LevelLoader.load_level()
 	var run_once: Callable = func(seed_val: int) -> String:
 		var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(seed_val))
-		var sim: BattleSim = BattleSim.create(lv, ctx, seed_val)
+		var sim: BattleSim = BattleSim.create(lv, ctx, seed_val, false)
 		sim.auto_write_report = false
 		sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
 		for _r: int in range(5):
@@ -98,7 +98,7 @@ func test_contracts_json_roundtrip_and_level_loader() -> void:
 
 	var lv: Dictionary = LevelLoader.load_level()
 	assert_eq(str(lv["id"]), "l01_convoy_ambush", "loaded l01_convoy_ambush.json")
-	var sim: BattleSim = BattleSim.create(lv, ctx, 77)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 77, false)
 	sim.auto_write_report = false
 	var rep: BattleSettlementReport = sim.build_settlement_report()
 	var rep2: BattleSettlementReport = BattleSettlementReport.from_json(rep.to_json())
@@ -118,7 +118,7 @@ func test_commander_generator_and_enemy_ai_integration() -> void:
 		assert_ne(str(lo.commander.get("name", "")), "", "commander has name")
 		assert_ne(str(lo.commander.get("name", "")), "无名连长", "CommanderGenerator invoked")
 	var lv: Dictionary = LevelLoader.load_level()
-	var sim: BattleSim = BattleSim.create(lv, ctx, 99)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 99, false)
 	sim.auto_write_report = false
 	# 不设 enemy_ai_override，直接走动态加载的 EnemyAI.take_turn
 	var evs: Array[Dictionary] = sim.end_player_phase()

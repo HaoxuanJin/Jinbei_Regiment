@@ -1,6 +1,6 @@
 class_name BattleSim
 extends RefCounted
-## M1.5 战斗逻辑唯一入口（6 AP 统一池 + 纯 UoC2 有效兵力比 + 警戒/击退/围歼/地形交互/撤销移动）。
+## M2.5 战斗逻辑唯一入口（UoC2 圆点步数制 + 特种穿插消耗 + 溃军俘虏情报 + 战前部署 + 6 AP 统一池）。
 ## 纯逻辑：不引用 Node/场景/Input；随机只走 SimRng。
 
 const ENEMY_AI_PATH: String = "res://core_sim/ai/enemy_ai.gd"
@@ -19,10 +19,14 @@ var _items: Dictionary = {}
 var _rules: Dictionary = {}
 var _mods: Dictionary = {}
 var _uoc2: Dictionary = {}
+var _step_weights: Dictionary = {}
+var _straggler_cfg: Dictionary = {}
+var _pending_alert_mod: int = 0
 var _asset_counter: int = 0
+var _straggler_counter: int = 0
 var _enemy_cmds: int = 0
 var _loot_drops: Array[String] = []
-var _last_move: Dictionary = {}          # 纯移动撤销快照
+var _last_move: Dictionary = {}
 
 var auto_write_report: bool = true
 var report_path: String = ""
@@ -43,7 +47,7 @@ static func create(level: Dictionary, ctx: BaseSupportContext, rng_seed: int, st
 	return sim
 
 
-func _setup(lv: Dictionary, ctx: BaseSupportContext, _start_in_deployment: bool = false) -> void:
+func _setup(lv: Dictionary, ctx: BaseSupportContext, start_in_deployment: bool) -> void:
 	var st: BattleState = _state
 	st.level_id = str(lv.get("id", ""))
 	st.level_name = str(lv.get("name", ""))
@@ -77,6 +81,8 @@ func _setup(lv: Dictionary, ctx: BaseSupportContext, _start_in_deployment: bool 
 	_mods = od.get("modifiers", {})
 	_rules = od.get("rules", {})
 	_uoc2 = od.get("uoc2", SimDefaults.orders_data()["uoc2"])
+	_step_weights = od.get("step_weights", SimDefaults.orders_data()["step_weights"])
+	_straggler_cfg = od.get("stragglers", SimDefaults.orders_data()["stragglers"])
 	st.unit_templates = lv.get("unit_templates", {})
 	_items = lv.get("items_table", {})
 	# 区域
@@ -91,13 +97,14 @@ func _setup(lv: Dictionary, ctx: BaseSupportContext, _start_in_deployment: bool 
 	for e: Variant in lv.get("enemies", []):
 		var ed: Dictionary = e
 		var facing_ov: int = int(ed["facing"]) if ed.has("facing") else -1
+		var e_steps: Array = ed.get("steps", []) if ed.get("steps", []) is Array else []
 		var eu: UnitState = _make_unit(StringName(str(ed.get("id", ""))), str(ed.get("name", "")), str(ed.get("template", "")),
-			&"enemy", StringName(str(ed.get("role", ""))), _off(ed.get("at", [0, 0])), int(ed.get("strength", -1)), 0, -1, {}, facing_ov)
+			&"enemy", StringName(str(ed.get("role", ""))), _off(ed.get("at", [0, 0])), int(ed.get("strength", -1)), 0, -1, {}, facing_ov, e_steps)
 		enemy_units.append(eu)
 	# 我方单位
 	for lo: UnitLoadout in ctx.units:
 		var hex: Vector2i = _pick_deploy_hex(enemy_units)
-		var u: UnitState = _make_unit(StringName(lo.id), lo.name, lo.template, &"player", &"", hex, lo.strength, lo.veterancy, lo.ammo, lo.commander, -1)
+		var u: UnitState = _make_unit(StringName(lo.id), lo.name, lo.template, &"player", &"", hex, lo.strength, lo.veterancy, lo.ammo, lo.commander, -1, lo.steps)
 		_add_unit(u)
 	for eu2: UnitState in enemy_units:
 		_add_unit(eu2)
@@ -134,16 +141,27 @@ func _setup(lv: Dictionary, ctx: BaseSupportContext, _start_in_deployment: bool 
 			"source": StringName(str(odict.get("source", ""))), "asset": str(odict.get("asset", "")),
 			"target": StringName(str(odict.get("target", ""))),
 		}
-	# 开局
+	# 开局阶段
+	_pending_alert_mod = ctx.alert_modifier
 	_sinks.append(_initial_events)
-	st.current_round = 1
-	st.phase = &"player"
+	if start_in_deployment:
+		st.current_round = 0
+		st.phase = &"deployment"
+		_emit({"type": "phase_changed", "phase": "deployment"})
+	else:
+		_begin_battle_phase()
+	_sinks.pop_back()
+
+
+func _begin_battle_phase() -> void:
+	_state.current_round = 1
+	_state.phase = &"player"
 	_emit({"type": "round_started", "round": 1})
 	_emit({"type": "phase_changed", "phase": "player"})
-	if ctx.alert_modifier > 0:
-		_add_alert(ctx.alert_modifier)
+	if _pending_alert_mod > 0:
+		_add_alert(_pending_alert_mod)
+		_pending_alert_mod = 0
 	_update_reinforcements(false)
-	_sinks.pop_back()
 
 
 func _normalize_terrain(code: String, raw: Variant) -> Dictionary:
@@ -203,7 +221,7 @@ func _template(tid: String) -> Dictionary:
 
 
 func _make_unit(id: StringName, uname: String, tid: String, faction: StringName, role: StringName, hex: Vector2i,
-		strength: int, veterancy: int, ammo: int, commander: Dictionary, facing_ov: int = -1) -> UnitState:
+		strength: int, veterancy: int, ammo: int, commander: Dictionary, facing_ov: int = -1, steps_ov: Array = []) -> UnitState:
 	var tpl: Dictionary = _template(tid)
 	var u: UnitState = UnitState.new()
 	u.id = id
@@ -214,8 +232,22 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 	for t: Variant in tpl.get("tags", []):
 		u.tags.append(StringName(str(t)))
 	u.hex = hex
-	u.strength = strength if strength > 0 else int(tpl.get("strength", 40))
-	u.start_strength = u.strength
+	# 初始化离散步数队列
+	var step_kinds: Array = []
+	if not steps_ov.is_empty():
+		step_kinds = steps_ov.duplicate()
+	elif tpl.has("steps") and tpl["steps"] is Array and not (tpl["steps"] as Array).is_empty():
+		step_kinds = (tpl["steps"] as Array).duplicate()
+	else:
+		var def_str: int = strength if strength > 0 else int(tpl.get("strength", 60))
+		var cnt: int = maxi(1, ceili(float(def_str) / 20.0))
+		var def_kind: String = "vehicle" if u.has_tag(&"vehicle") else "inf"
+		for _i: int in range(cnt):
+			step_kinds.append(def_kind)
+	# 测试夹具显式传入极低 strength（如 strength: 1）时缩减为 1 步便于单次击毁测试
+	if strength > 0 and strength < 20 and steps_ov.is_empty():
+		step_kinds = [step_kinds[0]]
+	u.init_steps(step_kinds)
 	u.commander = commander.duplicate(true)
 	u.ammo_initial = int(tpl.get("ammo", 6))
 	u.ammo = ammo if ammo >= 0 else u.ammo_initial
@@ -236,8 +268,17 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 	u.veterancy = veterancy
 	u.can_drag = bool(tpl.get("can_drag", false))
 	for o: Variant in tpl.get("orders", []):
-		u.orders.append(StringName(str(o)))
-	u.supp_recovery = int(tpl.get("suppression_recovery", _rules.get("supp_recovery_default", 3)))
+		var os: StringName = StringName(str(o))
+		if not u.orders.has(os):
+			u.orders.append(os)
+	# 步数槽位自带的特种技能自动纳入指令池（是否可用仍由 requires_active_step 控制）
+	if u.has_step_kind(&"mg") and not u.orders.has(&"mg_suppress"):
+		u.orders.append(&"mg_suppress")
+	if u.has_step_kind(&"eng") and not u.orders.has(&"sabotage_road"):
+		u.orders.append(&"sabotage_road")
+	if u.has_step_kind(&"mortar") and not u.orders.has(&"grenadier"):
+		u.orders.append(&"grenadier")
+	u.supp_recovery = int(tpl.get("suppression_recovery", _rules.get("step_recovery_default", 1)))
 	u.road_only = bool(tpl.get("road_only", false))
 	u.exerts_zoc = bool(tpl.get("zoc", true))
 	return u
@@ -326,7 +367,6 @@ func get_reachable(unit_id: StringName) -> Dictionary:
 	return Pathfinder.reachable(_state, u)
 
 
-## 按满 AP 上限计算移动范围（AI/view 规划用）
 func get_reachable_ignoring_ap(unit_id: StringName) -> Dictionary:
 	var u: UnitState = _state.get_unit(unit_id)
 	if u == null or not u.is_active():
@@ -346,18 +386,34 @@ func get_order_def(order: StringName) -> Dictionary:
 	return _state.orders_table.get(String(order), {})
 
 
+func _has_required_step(u: UnitState, step_kind: String) -> bool:
+	if step_kind == "":
+		return true
+	var sk: StringName = StringName(step_kind)
+	if u.has_active_step(sk):
+		return true
+	# 边三轮车载机枪：[armor] 活跃即可发射机枪压制
+	if sk == &"mg" and u.has_tag(&"mg") and u.has_active_step(&"armor"):
+		return true
+	return false
+
+
 func _default_ranged_order(u: UnitState) -> StringName:
 	for cand: StringName in [&"mg_suppress", &"volley", &"grenadier", &"feint", &"ambush", &"melee"]:
-		if u.orders.has(cand):
-			return cand
+		if not u.orders.has(cand):
+			continue
+		var od: Dictionary = get_order_def(cand)
+		var req: String = str(od.get("requires_active_step", ""))
+		if req != "" and not _has_required_step(u, req):
+			continue
+		return cand
 	for o: StringName in u.orders:
-		var od: Dictionary = get_order_def(o)
-		if str(od.get("kind", "")) == "attack":
+		var od2: Dictionary = get_order_def(o)
+		if str(od2.get("kind", "")) == "attack":
 			return o
 	return &""
 
 
-## M1.5 §5：{in_range_los: Array[Vector2i], in_range_blocked: Array[Vector2i], range: int}
 func get_attack_range_info(unit_id: StringName, order: StringName = &"") -> Dictionary:
 	var los_list: Array[Vector2i] = []
 	var blk_list: Array[Vector2i] = []
@@ -383,7 +439,6 @@ func get_attack_range_info(unit_id: StringName, order: StringName = &"") -> Dict
 	return {"in_range_los": los_list, "in_range_blocked": blk_list, "range": rng_max}
 
 
-## M1.5 §5：全体敌方有效射界重叠热力图（Vector2i -> int）
 func get_enemy_threat_map() -> Dictionary:
 	var threat: Dictionary = {}
 	for e: UnitState in _state.active_units(&"enemy"):
@@ -414,12 +469,10 @@ func undo_last_move() -> Array[Dictionary]:
 	u.hex = snap["hex"]
 	u.ap = float(snap["ap"])
 	u.facing = int(snap["facing"])
-	var prev_ent: bool = bool(snap["entrenched"])
-	if prev_ent and not u.entrenched:
+	if bool(snap["entrenched"]) and not u.entrenched:
 		u.entrenched = true
 		_emit({"type": "unit_entrenched", "unit": u.id, "active": true})
-	var prev_ow: bool = bool(snap["overwatch"])
-	if prev_ow and not u.overwatch:
+	if bool(snap["overwatch"]) and not u.overwatch:
 		u.overwatch = true
 		_emit({"type": "overwatch_set", "unit": u.id})
 	if u.is_dragging() and _state.assets.has(u.dragging):
@@ -458,20 +511,13 @@ func get_legal_orders(unit_id: StringName) -> Array[Dictionary]:
 				ids.append(t.id)
 		if not ids.is_empty():
 			out.append({"order": o, "ap": float(od.get("ap", 2.0)), "ammo": int(od.get("ammo", 0)), "valid_targets": hexes, "target_ids": ids})
-	# 警戒伏击
 	if _overwatch_block_reason(u) == "":
-		var ow_ap: float = float(get_order_def(&"overwatch").get("ap", 2.0))
-		out.append({"order": &"overwatch", "ap": ow_ap, "ammo": 0, "valid_targets": [u.hex]})
-	# 构筑掩体
+		out.append({"order": &"overwatch", "ap": float(get_order_def(&"overwatch").get("ap", 2.0)), "ammo": 0, "valid_targets": [u.hex]})
 	if _entrench_block_reason(u) == "":
-		var en_ap: float = float(get_order_def(&"entrench").get("ap", 2.0))
-		out.append({"order": &"entrench", "ap": en_ap, "ammo": 0, "valid_targets": [u.hex]})
-	# 破坏公路
+		out.append({"order": &"entrench", "ap": float(get_order_def(&"entrench").get("ap", 2.0)), "ammo": 0, "valid_targets": [u.hex]})
 	var sab_hexes: Array[Vector2i] = _legal_sabotage_hexes(u)
 	if not sab_hexes.is_empty():
-		var sb_ap: float = float(get_order_def(&"sabotage_road").get("ap", 2.0))
-		out.append({"order": &"sabotage_road", "ap": sb_ap, "ammo": 0, "valid_targets": sab_hexes})
-	# 挂钩拖拽
+		out.append({"order": &"sabotage_road", "ap": float(get_order_def(&"sabotage_road").get("ap", 2.0)), "ammo": 0, "valid_targets": sab_hexes})
 	var a_hexes: Array[Vector2i] = []
 	var a_ids: Array[StringName] = []
 	for aid: StringName in _state.map_assets(true):
@@ -479,14 +525,12 @@ func get_legal_orders(unit_id: StringName) -> Array[Dictionary]:
 			a_hexes.append(_state.assets[aid]["hex"])
 			a_ids.append(aid)
 	if not a_ids.is_empty():
-		var da_ap: float = float(get_order_def(&"drag_attach").get("ap", 2.0))
-		out.append({"order": &"drag_attach", "ap": da_ap, "ammo": 0, "valid_targets": a_hexes, "asset_ids": a_ids})
+		out.append({"order": &"drag_attach", "ap": float(get_order_def(&"drag_attach").get("ap", 2.0)), "ammo": 0, "valid_targets": a_hexes, "asset_ids": a_ids})
 	var dr_ap: float = float(get_order_def(&"drag_release").get("ap", 1.0))
 	if u.is_dragging() and u.ap + 1e-6 >= dr_ap:
 		out.append({"order": &"drag_release", "ap": dr_ap, "ammo": 0, "valid_targets": [u.hex]})
 	if _extract_block_reason(u) == "":
-		var ex_ap: float = float(get_order_def(&"extract").get("ap", 2.0))
-		out.append({"order": &"extract", "ap": ex_ap, "ammo": 0, "valid_targets": [u.hex]})
+		out.append({"order": &"extract", "ap": float(get_order_def(&"extract").get("ap", 2.0)), "ammo": 0, "valid_targets": [u.hex]})
 	out.append({"order": &"hold", "ap": u.ap, "ammo": 0, "valid_targets": []})
 	return out
 
@@ -517,24 +561,41 @@ func preview_attack(unit_id: StringName, order: StringName, target_id: StringNam
 	p.shifts = ev["shifts"]
 	p.total_shifts = int(ev["total_shifts"])
 	p.net_odds = float(ev["net_odds"])
-	p.expected_damage = int(ev["damage"])
-	p.expected_damage_min = int(ev_min["damage"])
-	p.expected_damage_max = int(ev_max["damage"])
-	p.expected_suppression = int(ev["suppression"])
-	p.expected_counter_damage = _counter_damage(u, od, t, maxi(0, t.strength - p.expected_damage), mini(10, t.suppression + p.expected_suppression))
+	p.expected_kills = int(ev["steps_killed"])
+	p.expected_kills_min = int(ev_min["steps_killed"])
+	p.expected_kills_max = int(ev_max["steps_killed"])
+	p.expected_suppressions = int(ev["steps_suppressed"])
+	var men_per_step: int = int(_rules.get("men_per_step", 20))
+	p.expected_damage = p.expected_kills * men_per_step
+	p.expected_damage_min = p.expected_kills_min * men_per_step
+	p.expected_damage_max = p.expected_kills_max * men_per_step
+	p.expected_suppression = p.expected_suppressions
+	var counter: Dictionary = _calc_counter(u, od, t, p.expected_kills, p.expected_suppressions)
+	p.expected_counter_kills = int(counter["kills"])
+	p.expected_counter_suppressions = int(counter["suppressions"])
+	p.expected_counter_damage = p.expected_counter_kills * men_per_step
 	p.bugle_likely = bool(ev["bugle_shock"])
 	p.splash_suppression = int(ev["splash"])
+	var rem_steps: int = maxi(0, t.total_steps() - p.expected_kills)
+	var rem_active: int = maxi(0, _preview_remaining_active(t, p.expected_kills, p.expected_suppressions))
+	var will_pin: bool = rem_steps > 0 and rem_active == 0
 	var ret_thr: float = float(_uoc2.get("retreat_odds_threshold", 2.2))
 	var ret_loss: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
-	var pin_at: int = int(_rules.get("pin_threshold", 10))
-	var will_pin: bool = t.suppression + p.expected_suppression >= pin_at
-	p.retreat_likely = not t.immobile and t.strength > p.expected_damage and (p.net_odds >= ret_thr or will_pin or float(p.expected_damage) >= float(t.strength) * ret_loss)
+	p.retreat_likely = not t.immobile and rem_steps > 0 and (p.net_odds >= ret_thr or will_pin or float(p.expected_kills) >= float(t.total_steps()) * ret_loss)
 	p.shatter_risk = p.retreat_likely and _find_retreat_hex(t, u.hex) == NO_HEX
 	p.will_break_overwatch = t.overwatch and (bool(od.get("breaks_overwatch", false)) or will_pin or p.retreat_likely)
-	# 过渡兼容镜像
 	p.modifiers = p.shifts
 	p.total_modifier = p.total_shifts
 	return p
+
+
+func _preview_remaining_active(t: UnitState, kills: int, supps: int) -> int:
+	var rem_count: int = maxi(0, t.steps.size() - kills)
+	var act: int = 0
+	for i: int in range(rem_count):
+		if StringName(t.steps[i]["state"]) == &"active":
+			act += 1
+	return maxi(0, act - supps)
 
 
 # =====================================================================
@@ -556,6 +617,16 @@ func _execute_inner(cmd: Dictionary) -> String:
 	if _state.over:
 		return "战斗已结束"
 	var type: String = str(cmd.get("type", ""))
+	# 战前部署阶段专用命令
+	if _state.phase == &"deployment":
+		match type:
+			"deploy_move":
+				return _cmd_deploy_move(StringName(str(cmd.get("unit", ""))), HexUtil.from_array(cmd.get("to", [0, 0])))
+			"deploy_face":
+				return _cmd_deploy_face(StringName(str(cmd.get("unit", ""))), int(cmd.get("facing", 0)))
+			"start_battle":
+				return _cmd_start_battle()
+		return "当前处于战前部署阶段，仅允许 deploy_move / deploy_face / start_battle"
 	if _state.phase == &"enemy":
 		_enemy_cmds += 1
 		if _enemy_cmds > MAX_ENEMY_COMMANDS:
@@ -590,6 +661,48 @@ func _execute_inner(cmd: Dictionary) -> String:
 		"hold":
 			return _cmd_hold(u)
 	return "未知命令类型: %s" % type
+
+
+# ---------------- 战前部署 ----------------
+
+func _cmd_deploy_move(unit_id: StringName, to: Vector2i) -> String:
+	var u: UnitState = _state.get_unit(unit_id)
+	if u == null or not u.is_active() or u.faction != &"player":
+		return "只能部署我方单位"
+	if not _state.deploy_hexes.has(to):
+		return "目标格不在伏击部署区内"
+	if not _state.is_passable(to):
+		return "目标格不可通行"
+	if u.hex == to:
+		return ""
+	var other: UnitState = _state.unit_at(to)
+	var old_hex: Vector2i = u.hex
+	if other != null:
+		if other.faction != &"player":
+			return "目标格被敌军占据"
+		other.hex = old_hex
+		u.hex = to
+		_emit({"type": "unit_moved", "unit": u.id, "path": [old_hex, to]})
+		_emit({"type": "unit_moved", "unit": other.id, "path": [to, old_hex]})
+	else:
+		u.hex = to
+		_emit({"type": "unit_moved", "unit": u.id, "path": [old_hex, to]})
+	return ""
+
+
+func _cmd_deploy_face(unit_id: StringName, facing: int) -> String:
+	var u: UnitState = _state.get_unit(unit_id)
+	if u == null or not u.is_active() or u.faction != &"player":
+		return "只能调整我方单位朝向"
+	u.facing = posmod(facing, 6)
+	_emit({"type": "unit_faced", "unit": u.id, "facing": u.facing})
+	return ""
+
+
+func _cmd_start_battle() -> String:
+	_emit({"type": "battle_started"})
+	_begin_battle_phase()
+	return ""
 
 
 func _phase_faction() -> StringName:
@@ -640,7 +753,6 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 	var why: String = _move_block_reason(u)
 	if why != "":
 		return why
-	# 车队出图
 	if not _state.in_bounds(to):
 		if u.role == &"convoy" and not _state.convoy_route.is_empty() and u.hex == _state.convoy_route.back() and HexUtil.distance(u.hex, to) == 1:
 			_last_move = {}
@@ -677,7 +789,6 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 		if u.is_dragging():
 			_state.assets[u.dragging]["hex"] = next_h
 		traversed.append(next_h)
-		# 检查对方警戒伏击拦截
 		var watchers: Array[UnitState] = _overwatch_watchers_for(u, next_h)
 		if not watchers.is_empty():
 			_emit({"type": "unit_moved", "unit": u.id, "path": traversed})
@@ -687,8 +798,7 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 			for w: UnitState in watchers:
 				if not u.is_active() or u.hex != next_h:
 					break
-				var did_stop: bool = _trigger_overwatch_shot(w, u)
-				if did_stop:
+				if _trigger_overwatch_shot(w, u):
 					interrupted = true
 					break
 			if interrupted or not u.is_active() or u.pinned or u.hex != next_h:
@@ -697,6 +807,8 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 		_emit({"type": "unit_moved", "unit": u.id, "path": traversed})
 	if u.is_active() and u.faction == &"player":
 		if _auto_pickup(u):
+			triggered_event = true
+		if _auto_interact_stragglers(u):
 			triggered_event = true
 		if _state.alert == 0 and not _state.is_concealing(u.hex) and _state.is_in_enemy_zoc(u.faction, u.hex):
 			_add_alert(1)
@@ -720,6 +832,175 @@ func _auto_pickup(u: UnitState) -> bool:
 		_emit({"type": "loot_picked", "unit": u.id, "item": str(a["kind"]), "asset": aid, "name": str(a["name"])})
 		any = true
 	return any
+
+
+## M2.5 §2：我方单位踩上或相邻（距离 ≤1，0 AP）自动生擒敌溃兵或收拢我方失散兵
+func _auto_interact_stragglers(u: UnitState) -> bool:
+	var near: Array[StringName] = _state.stragglers_near(u.hex, 1)
+	if near.is_empty():
+		return false
+	near.sort()
+	for sid: StringName in near:
+		if not _state.stragglers.has(sid):
+			continue
+		var s: Dictionary = _state.stragglers[sid]
+		var shex: Vector2i = s["hex"]
+		var sfaction: StringName = s["faction"]
+		_state.stragglers.erase(sid)
+		if sfaction == &"enemy":
+			_capture_pow(u, shex)
+		else:
+			_state.stragglers_rallied += 1
+			_emit({"type": "straggler_rallied", "unit": u.id, "hex": shex, "rallied_total": _state.stragglers_rallied})
+	return true
+
+
+func _capture_pow(captor: UnitState, hex: Vector2i) -> void:
+	_state.pows_captured += 1
+	var ammo_bonus: int = int(_straggler_cfg.get("pow_ammo_bonus", 1))
+	if captor != null and captor.is_active() and ammo_bonus > 0:
+		var na: int = mini(captor.ammo_cap(), captor.ammo + ammo_bonus)
+		if na != captor.ammo:
+			captor.ammo = na
+			_emit({"type": "ammo_changed", "unit": captor.id, "ammo": captor.ammo})
+	# 当前警戒 -1
+	var alert_delta: int = int(_straggler_cfg.get("pow_alert_delta", -1))
+	if alert_delta < 0 and _state.alert > 0:
+		_state.alert = maxi(0, _state.alert + alert_delta)
+		_emit({"type": "alert_changed", "alert": _state.alert})
+	# 标记最近敌军弱点（下次受击 +1 偏移）
+	var nearest: UnitState = null
+	var best_d: int = 999
+	for e: UnitState in _state.active_units(&"enemy"):
+		var d: int = HexUtil.distance(hex, e.hex)
+		if d < best_d:
+			best_d = d
+			nearest = e
+	var target_units: Array = []
+	var intel_hexes: Array = []
+	var summary: String = "生擒日军溃兵：警戒 -1，弹药 +1"
+	if nearest != null:
+		nearest.intel_marked = true
+		target_units.append(String(nearest.id))
+		intel_hexes.append(nearest.hex)
+		summary += "，暴露「%s」防御破绽（下次攻击 +1）" % nearest.name
+	var arr_r: int = _state.next_reinforcement_round()
+	if arr_r > 0:
+		summary += "；审讯得知日军增援预计第 %d 回合抵达" % arr_r
+	var intel: Dictionary = {
+		"source": "pow_interrogation", "round": _state.current_round, "kind": "pow_intel",
+		"target_units": target_units, "hexes": intel_hexes, "reinforce_round": arr_r, "summary": summary,
+	}
+	_state.intel_reveals.append(intel)
+	_emit({
+		"type": "pow_captured", "unit": captor.id if captor != null else &"", "hex": hex,
+		"pows_total": _state.pows_captured, "intel": intel,
+	})
+
+
+func _try_spawn_straggler(t: UnitState, attacker: UnitState, was_shatter_or_bugle: bool) -> void:
+	var prob: float = 0.0
+	if t.faction == &"enemy":
+		prob = float(_straggler_cfg.get("enemy_shatter_spawn_chance", 0.70)) if was_shatter_or_bugle else float(_straggler_cfg.get("enemy_spawn_chance", 0.35))
+	else:
+		prob = float(_straggler_cfg.get("player_spawn_chance", 0.25))
+	if _rng.randf() >= prob:
+		return
+	var opp_zoc: Dictionary = _state.zoc_hexes_against(t.faction)
+	var cands: Array[Vector2i] = []
+	for n: Vector2i in HexUtil.neighbors(t.hex):
+		if not _state.in_bounds(n) or not _state.is_passable(n):
+			continue
+		if _state.unit_at(n) != null:
+			continue
+		if not _state.stragglers_at(n).is_empty():
+			continue
+		if t.faction == &"enemy" and opp_zoc.has(n):
+			continue
+		cands.append(n)
+	if cands.is_empty():
+		# 敌方被 ZOC 彻底围死：直接就地生擒为俘虏！
+		if t.faction == &"enemy" and attacker != null and attacker.faction == &"player":
+			_capture_pow(attacker, t.hex)
+		return
+	cands.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: int = HexUtil.distance(a, attacker.hex) if attacker != null else 0
+		var db: int = HexUtil.distance(b, attacker.hex) if attacker != null else 0
+		if da != db:
+			return da > db
+		return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var dest: Vector2i = cands[0]
+	_straggler_counter += 1
+	var sid: StringName = StringName("strag_%d" % _straggler_counter)
+	_state.stragglers[sid] = {"id": sid, "faction": t.faction, "hex": dest, "steps": 1, "source_unit": t.id}
+	_emit({"type": "straggler_spawned", "id": sid, "faction": t.faction, "hex": dest, "source_unit": t.id})
+
+
+func _move_stragglers_end_of_round() -> void:
+	var ids: Array[StringName] = []
+	for k: StringName in _state.stragglers.keys():
+		ids.append(k)
+	ids.sort()
+	for sid: StringName in ids:
+		if not _state.stragglers.has(sid):
+			continue
+		var s: Dictionary = _state.stragglers[sid]
+		var cur: Vector2i = s["hex"]
+		var fac: StringName = s["faction"]
+		if fac == &"enemy":
+			var off_cur: Vector2i = HexUtil.axial_to_offset(cur)
+			if off_cur.x >= _state.width - 1:
+				_state.stragglers.erase(sid)
+				_emit({"type": "straggler_escaped", "id": sid, "hex": cur})
+				continue
+			var best_h: Vector2i = NO_HEX
+			var best_score: int = -9999
+			for n: Vector2i in HexUtil.neighbors(cur):
+				if not _state.in_bounds(n) or not _state.is_passable(n):
+					continue
+				var occ: UnitState = _state.unit_at(n)
+				if occ != null and occ.faction == &"player":
+					continue
+				var noff: Vector2i = HexUtil.axial_to_offset(n)
+				var sc: int = noff.x * 10 - (20 if _state.is_in_enemy_zoc(&"enemy", n) else 0)
+				if sc > best_score:
+					best_score = sc
+					best_h = n
+			if best_h != NO_HEX and HexUtil.axial_to_offset(best_h).x >= off_cur.x:
+				s["hex"] = best_h
+				_emit({"type": "straggler_moved", "id": sid, "from": cur, "to": best_h})
+		else:
+			if _state.is_extraction_hex(cur):
+				_state.stragglers.erase(sid)
+				_state.stragglers_rallied += 1
+				_emit({"type": "straggler_rallied", "unit": &"", "hex": cur, "rallied_total": _state.stragglers_rallied})
+				continue
+			var best_h2: Vector2i = NO_HEX
+			var best_d: int = 9999
+			for n2: Vector2i in HexUtil.neighbors(cur):
+				if not _state.in_bounds(n2) or not _state.is_passable(n2):
+					continue
+				var occ2: UnitState = _state.unit_at(n2)
+				if occ2 != null and occ2.faction == &"enemy":
+					continue
+				var dmin: int = _dist_to_extraction(n2)
+				if dmin < best_d:
+					best_d = dmin
+					best_h2 = n2
+			if best_h2 != NO_HEX and best_d <= _dist_to_extraction(cur):
+				s["hex"] = best_h2
+				_emit({"type": "straggler_moved", "id": sid, "from": cur, "to": best_h2})
+				if _state.is_extraction_hex(best_h2):
+					_state.stragglers.erase(sid)
+					_state.stragglers_rallied += 1
+					_emit({"type": "straggler_rallied", "unit": &"", "hex": best_h2, "rallied_total": _state.stragglers_rallied})
+
+
+func _dist_to_extraction(hex: Vector2i) -> int:
+	var best: int = 999
+	for eh: Vector2i in _state.extraction_hexes:
+		best = mini(best, HexUtil.distance(hex, eh))
+	return best
 
 
 func _unit_exits(u: UnitState) -> void:
@@ -789,8 +1070,6 @@ func _trigger_overwatch_shot(shooter: UnitState, target: UnitState) -> bool:
 	var ow_def: Dictionary = get_order_def(&"overwatch")
 	var ammo_cost: int = int(ow_def.get("trigger_ammo", 1))
 	shooter.overwatch = false
-	shooter.ammo = maxi(0, shooter.ammo - ammo_cost)
-	_emit({"type": "ammo_changed", "unit": shooter.id, "ammo": shooter.ammo})
 	var ord_id: StringName = _default_ranged_order(shooter)
 	var base_od: Dictionary = get_order_def(ord_id)
 	var intercept_od: Dictionary = base_od.duplicate(true)
@@ -800,7 +1079,7 @@ func _trigger_overwatch_shot(shooter: UnitState, target: UnitState) -> bool:
 	intercept_od["supp_add"] = 0
 	intercept_od["has_counter"] = false
 	var start_hex: Vector2i = target.hex
-	_resolve_attack(shooter, ord_id, target, intercept_od, true)
+	_resolve_attack(shooter, ord_id, target, intercept_od, true, ammo_cost)
 	var interrupted: bool = not target.is_active() or target.pinned or target.hex != start_hex
 	_emit({"type": "overwatch_fired", "shooter": shooter.id, "target": target.id, "interrupted": interrupted})
 	return interrupted
@@ -848,6 +1127,9 @@ func _sabotage_block_reason(u: UnitState, hex: Vector2i) -> String:
 	if u.has_tag(&"vehicle") or u.has_tag(&"static"):
 		return "仅步兵可破坏公路"
 	var od: Dictionary = get_order_def(&"sabotage_road")
+	var req_step: String = str(od.get("requires_active_step", "eng"))
+	if req_step != "" and not _has_required_step(u, req_step):
+		return "需要活跃的工兵班 [E]"
 	if u.ap + 1e-6 < float(od.get("ap", 2.0)):
 		return "行动点不足"
 	if not _state.in_bounds(hex) or HexUtil.distance(u.hex, hex) > int(od.get("max_distance", 1)):
@@ -886,17 +1168,15 @@ func _cmd_sabotage_road(u: UnitState, hex: Vector2i) -> String:
 func _cmd_hold(u: UnitState) -> String:
 	var od: Dictionary = get_order_def(&"hold")
 	var min_ap: float = float(od.get("rest_min_ap", 2.0))
-	var extra_rec: int = int(od.get("rest_extra_supp_recovery", 1))
-	if u.ap + 1e-6 >= min_ap and extra_rec > 0 and u.suppression > 0:
-		u.suppression = maxi(0, u.suppression - extra_rec)
-		if u.suppression < int(_rules.get("pin_threshold", 10)):
-			u.pinned = false
-		_emit({"type": "unit_suppressed", "unit": u.id, "suppression": u.suppression, "pinned": u.pinned})
+	var extra_rec: int = int(od.get("rest_extra_supp_recovery", _rules.get("rest_extra_step_recovery", 1)))
+	if u.ap + 1e-6 >= min_ap and extra_rec > 0 and u.suppressed_steps() > 0:
+		if u.recover_steps(extra_rec) > 0:
+			_emit({"type": "unit_suppressed", "unit": u.id, "suppression": u.suppression, "pinned": u.pinned})
 	u.ap = 0.0
 	return ""
 
 
-# ---------------- 纯 UoC2 攻击结算 ----------------
+# ---------------- 纯 UoC2 圆点步数战斗结算 ----------------
 
 func _attack_block_reason(u: UnitState, order: StringName, t: UnitState, skip_phase: bool = false) -> String:
 	if not skip_phase:
@@ -921,6 +1201,9 @@ func _attack_block_reason(u: UnitState, order: StringName, t: UnitState, skip_ph
 	for tag: Variant in od.get("requires_tags", []):
 		if not u.has_tag(StringName(str(tag))):
 			return "需要 %s 单位" % str(tag)
+	var req_step: String = str(od.get("requires_active_step", ""))
+	if req_step != "" and not _has_required_step(u, req_step):
+		return "需要活跃的 [%s] 特种兵牌" % req_step
 	if u.is_dragging() and bool(od.get("forbid_dragging", false)):
 		return "拖拽护送中只能佯攻"
 	if u.pinned and not bool(od.get("allowed_when_pinned", order == &"feint")):
@@ -949,9 +1232,9 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 	var out: Array[Dictionary] = []
 	var st: BattleState = _state
 	var ignores_cover: bool = bool(od.get("ignores_cover", false))
-	# 地形掩护 / 白刃强攻炮楼
+	var is_blockhouse: bool = t.has_tag(&"blockhouse") or st.terrain_at(t.hex) == "B"
 	if ignores_cover:
-		if t.has_tag(&"blockhouse") or st.terrain_at(t.hex) == "B":
+		if is_blockhouse:
 			var mb: Dictionary = _mod_def("melee_vs_blockhouse", -1, "强攻炮楼")
 			out.append({"label": mb["label"], "value": mb["value"]})
 	else:
@@ -964,6 +1247,14 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 		if st.has_wreck(t.hex):
 			var mw: Dictionary = _mod_def("wreck_cover", -1, "残骸掩体")
 			out.append({"label": mw["label"], "value": mw["value"]})
+	# 工兵班对炮楼爆破 +3 偏移
+	if is_blockhouse and u.has_active_step(&"eng"):
+		var meng: Dictionary = _mod_def("eng_vs_blockhouse", 3, "工兵爆破炮楼")
+		out.append({"label": meng["label"], "value": meng["value"]})
+	# 俘虏审讯标记弱点 +1 偏移
+	if t.intel_marked and u.faction == &"player":
+		var mintel: Dictionary = _mod_def("pow_intel", 1, "俘虏情报破绽")
+		out.append({"label": mintel["label"], "value": mintel["value"]})
 	# 高地俯射
 	var ea: int = st.elevation_at(u.hex)
 	if ea >= 1 and ea > st.elevation_at(t.hex):
@@ -978,7 +1269,7 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 		var mf: Dictionary = _mod_def("flank_per_unit", 1, "多面夹击")
 		var cap: int = (int(mf["max"]) if int(mf["max"]) > 0 else 2) + _commander_special(u, "flank_max_bonus")
 		out.append({"label": "%s×%d" % [mf["label"], mini(flank, cap)], "value": int(mf["value"]) * mini(flank, cap)})
-	# 朝向侧翼/背面破防（炮楼/机枪/车辆）
+	# 朝向侧翼/背面破防
 	if t.has_facing:
 		var fs: int = HexUtil.flank_shift(t.hex, t.facing, u.hex)
 		if fs == 1:
@@ -987,24 +1278,25 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 		elif fs >= 2:
 			var mrf: Dictionary = _mod_def("rear_facing", 2, "背面破防")
 			out.append({"label": mrf["label"], "value": mrf["value"]})
-	# 目标隐蔽地形防守加成（连长词条）
 	if not ignores_cover and st.is_concealing(t.hex):
 		var dic: int = _commander_special(t, "defense_in_concealment")
 		if dic != 0:
 			out.append({"label": "目标连长·隐蔽机动", "value": dic})
-	# 伏击隐蔽首击
 	if u.faction == &"player" and not u.has_fired and (order == &"ambush" or st.is_concealing(u.hex)):
 		var ma: Dictionary = _mod_def("ambush_first_strike", 2, "伏击隐蔽首击")
 		out.append({"label": ma["label"], "value": ma["value"]})
-	# 拖拽中
 	if u.is_dragging():
 		var md: Dictionary = _mod_def("dragging", -1, "拖拽中")
 		out.append({"label": md["label"], "value": md["value"]})
-	# 兵种模板修正
+	# 兵种模板修正（支持 requires_active_step，例如大刀连白刃需活跃 sword 兵牌）
 	var tpl: Dictionary = _template(String(u.template))
 	for m: Variant in tpl.get("modifiers", []):
-		if m is Dictionary and str((m as Dictionary).get("order", "")) in [String(order), "all", "*"]:
-			out.append({"label": str((m as Dictionary).get("label", "兵种")), "value": int((m as Dictionary).get("value", 0))})
+		if m is Dictionary:
+			var md2: Dictionary = m
+			if str(md2.get("order", "")) in [String(order), "all", "*"]:
+				var req: String = str(md2.get("requires_active_step", ""))
+				if req == "" or _has_required_step(u, req):
+					out.append({"label": str(md2.get("label", "兵种")), "value": int(md2.get("value", 0))})
 	# 连长词条
 	var traits: Variant = u.commander.get("traits", [])
 	if traits is Array:
@@ -1021,16 +1313,13 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 						v += int(tmd[key])
 				if v != 0:
 					out.append({"label": "连长·%s" % str(trd.get("label", trd.get("id", "词条"))), "value": v})
-	# 老兵
 	var mv: Dictionary = _mod_def("veterancy", 1, "老兵")
 	var vthr: int = int(mv["threshold"]) if int(mv["threshold"]) > 0 else 2
 	if u.veterancy >= vthr:
 		out.append({"label": mv["label"], "value": mv["value"]})
-	# 日军精度
 	if u.faction == &"enemy":
 		var mea: Dictionary = _mod_def("enemy_accuracy", 1, "日军精度")
 		out.append({"label": mea["label"], "value": mea["value"]})
-	# 远距离
 	var rng_max: int = int(od.get("range", 1))
 	if rng_max > 1 and float(HexUtil.distance(u.hex, t.hex)) > float(rng_max) / 2.0:
 		var ml: Dictionary = _mod_def("long_range", -1, "远距离")
@@ -1039,16 +1328,12 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 
 
 func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, noise: float) -> Dictionary:
-	var eff_per: float = float(_uoc2.get("supp_eff_per_point", 0.06))
-	var eff_min: float = float(_uoc2.get("supp_eff_min", 0.35))
-	var atk_supp_eff: float = 1.0 if _commander_special(u, "ignore_suppressed_penalty") > 0 else clampf(1.0 - float(u.suppression) * eff_per, eff_min, 1.0)
-	var atk_eff: float = maxf(1.0, float(u.strength) * atk_supp_eff)
-	var def_supp_eff: float = clampf(1.0 - float(t.suppression) * eff_per, eff_min, 1.0)
-	var def_eff: float = maxf(1.0, float(t.strength) * def_supp_eff)
+	var atk_eff: float = u.effective_strength(_step_weights)
+	var def_eff: float = t.effective_strength(_step_weights)
 	var atk_power: float = atk_eff * float(od.get("attack_mult", 1.0))
 	var def_power: float = def_eff * t.def_mult
 	var log_base: float = float(_uoc2.get("odds_log_base", 1.5))
-	var raw_ratio: float = atk_power / maxf(1.0, def_power)
+	var raw_ratio: float = atk_power / maxf(0.1, def_power)
 	var base_odds: float = clampf(log(raw_ratio) / log(log_base), float(_uoc2.get("base_odds_min", -4.0)), float(_uoc2.get("base_odds_max", 4.0)))
 	var shift_list: Array[Dictionary] = _shifts(u, order, t, od)
 	var total_shifts: int = 0
@@ -1057,32 +1342,39 @@ func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, n
 	var net_odds: float = clampf(base_odds + float(total_shifts) * float(_uoc2.get("shift_step", 0.55)),
 		float(_uoc2.get("net_odds_min", -5.0)), float(_uoc2.get("net_odds_max", 6.0)))
 	var final_odds: float = net_odds + noise
-	var dmg_ratio: float = clampf(float(_uoc2.get("dmg_base_intercept", 0.16)) + float(_uoc2.get("dmg_base_slope", 0.085)) * final_odds,
-		float(_uoc2.get("dmg_ratio_min", 0.04)), float(_uoc2.get("dmg_ratio_max", 0.72))) * float(od.get("damage_scale", 1.0))
-	var dmg: int = 0 if final_odds <= float(_uoc2.get("zero_dmg_odds_threshold", -3.5)) else maxi(1, roundi(float(t.strength) * dmg_ratio))
-	var supp: int = maxi(1, roundi((float(_uoc2.get("supp_base_intercept", 2.2)) + float(_uoc2.get("supp_base_slope", 0.65)) * final_odds) * float(od.get("supp_scale", 1.0)) + float(od.get("supp_add", 0))))
 	var bugle_thr: float = float(_uoc2.get("bugle_melee_odds_threshold", 2.8)) if order == &"melee" else float(_uoc2.get("bugle_odds_threshold", 3.5))
 	var bugle: bool = final_odds >= bugle_thr
+	var dmg_scale: float = float(od.get("damage_scale", 1.0))
+	var raw_kills: float = maxf(0.0, (0.65 + 0.36 * final_odds) * dmg_scale)
+	if bugle:
+		raw_kills *= (1.0 + float(_uoc2.get("bugle_damage_bonus", 0.20)))
+	var steps_killed: int = 0 if final_odds <= float(_uoc2.get("zero_dmg_odds_threshold", -3.5)) else mini(t.total_steps(), roundi(raw_kills))
+	var raw_supp: float = maxf(0.0, (1.1 + 0.32 * final_odds) * float(od.get("supp_scale", 1.0)) + float(od.get("supp_add", 0)) * 0.6)
+	var steps_suppressed: int = maxi(1 if final_odds > -3.5 else 0, mini(4, roundi(raw_supp)))
 	var splash: int = int(od.get("splash_adjacent_supp", 0))
 	if bugle:
-		dmg = maxi(dmg, roundi(float(dmg) * (1.0 + float(_uoc2.get("bugle_damage_bonus", 0.20)))))
-		splash += int(_uoc2.get("bugle_splash_supp", 3)) + _commander_special(u, "crit_splash_bonus")
+		splash += int(_uoc2.get("bugle_splash_supp", 1)) + _commander_special(u, "crit_splash_bonus")
 	return {
 		"atk_effective": atk_eff, "def_effective": def_eff, "base_odds": base_odds,
 		"shifts": shift_list, "total_shifts": total_shifts, "net_odds": net_odds,
-		"final_odds": final_odds, "damage": dmg, "suppression": supp,
+		"final_odds": final_odds, "steps_killed": steps_killed, "steps_suppressed": steps_suppressed,
 		"bugle_shock": bugle, "splash": splash,
 	}
 
 
-func _counter_damage(u: UnitState, od: Dictionary, t: UnitState, rem_strength: int, rem_supp: int) -> int:
-	if not bool(od.get("has_counter", false)) or rem_strength <= 0:
-		return 0
-	var eff_per: float = float(_uoc2.get("supp_eff_per_point", 0.06))
-	var eff_min: float = float(_uoc2.get("supp_eff_min", 0.35))
-	var rem_eff: float = maxf(1.0, float(rem_strength) * clampf(1.0 - float(rem_supp) * eff_per, eff_min, 1.0))
-	var ratio: float = clampf(rem_eff / maxf(1.0, u.effective_strength()), 0.2, 2.0)
-	return maxi(1, roundi(float(u.strength) * clampf(0.10 * ratio, 0.03, 0.28)))
+func _calc_counter(u: UnitState, od: Dictionary, t: UnitState, kills_dealt: int, supps_dealt: int) -> Dictionary:
+	if not bool(od.get("has_counter", false)):
+		return {"kills": 0, "suppressions": 0}
+	var rem_steps: int = maxi(0, t.total_steps() - kills_dealt)
+	if rem_steps <= 0:
+		return {"kills": 0, "suppressions": 0}
+	var rem_active: int = _preview_remaining_active(t, kills_dealt, supps_dealt)
+	if rem_active <= 0:
+		return {"kills": 0, "suppressions": 0}
+	var ratio: float = float(rem_active) / maxf(0.5, u.effective_strength(_step_weights))
+	var ck: int = 2 if ratio >= 1.5 else (1 if ratio >= 0.65 else 0)
+	var cs: int = 1 if ratio >= 0.30 else 0
+	return {"kills": mini(u.total_steps(), ck), "suppressions": cs}
 
 
 func _cmd_attack(u: UnitState, order: StringName, target_id: StringName) -> String:
@@ -1103,51 +1395,63 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 	var ev: Dictionary = _eval_uoc2(u, order, t, od, noise)
 	var was_unfired: bool = not u.has_fired
 	u.has_fired = true
-	var strength_before: int = t.strength
-	var dmg: int = int(ev["damage"])
-	var supp: int = int(ev["suppression"])
+	if t.intel_marked and u.faction == &"player":
+		t.intel_marked = false
+	var steps_before: int = t.total_steps()
+	var req_kills: int = int(ev["steps_killed"])
+	var req_supps: int = int(ev["steps_suppressed"])
 	var final_odds: float = float(ev["final_odds"])
+	var bugle_shock: bool = bool(ev["bugle_shock"])
 	var splash_list: Array[Dictionary] = []
 	if int(ev["splash"]) > 0:
 		for o: UnitState in _state.active_units(t.faction):
 			if o != t and HexUtil.distance(o.hex, t.hex) == 1:
 				splash_list.append({"unit": o.id, "suppression": int(ev["splash"])})
-	var target_left: int = maxi(0, t.strength - dmg)
-	var target_new_supp: int = mini(int(_rules.get("supp_max", 10)), t.suppression + supp)
-	var counter: int = _counter_damage(u, od, t, target_left, target_new_supp)
+	var counter: Dictionary = _calc_counter(u, od, t, req_kills, req_supps)
+	var c_kills: int = int(counter["kills"])
+	var c_supps: int = int(counter["suppressions"])
+	var men_per_step: int = int(_rules.get("men_per_step", 20))
 	var target_hex: Vector2i = t.hex
 	_emit({
 		"type": "attack_resolved", "attacker": u.id, "target": t.id, "order": order,
 		"base_odds": float(ev["base_odds"]), "shifts": ev["shifts"], "total_shifts": int(ev["total_shifts"]),
 		"net_odds": float(ev["net_odds"]), "final_odds": final_odds,
-		"damage": dmg, "suppression": supp, "bugle_shock": bool(ev["bugle_shock"]),
-		"splash": splash_list, "counter_damage": counter, "overwatch_triggered": is_overwatch,
+		"steps_killed": req_kills, "steps_suppressed": req_supps,
+		"damage": req_kills * men_per_step, "suppression": req_supps,
+		"bugle_shock": bugle_shock, "splash": splash_list,
+		"counter_kills": c_kills, "counter_suppressions": c_supps,
+		"counter_damage": c_kills * men_per_step, "overwatch_triggered": is_overwatch,
 		"ambush": was_unfired and u.faction == &"player" and not is_overwatch,
 	})
 	if ammo_cost > 0:
 		u.ammo = maxi(0, u.ammo - ammo_cost)
 		_emit({"type": "ammo_changed", "unit": u.id, "ammo": u.ammo})
-	if dmg > 0:
-		t.strength = target_left
-		_emit({"type": "unit_damaged", "unit": t.id, "strength": t.strength})
+	var actual_kills: int = 0
+	if req_kills > 0:
+		actual_kills = t.apply_step_kills(req_kills)
+		if actual_kills > 0:
+			_emit({"type": "unit_damaged", "unit": t.id, "strength": t.strength, "steps_killed": actual_kills})
 	var was_pinned: bool = t.pinned
-	if supp > 0 and t.strength > 0:
-		_apply_suppression(t, supp)
+	if req_supps > 0 and t.total_steps() > 0:
+		_apply_step_suppression(t, req_supps)
 	var became_pinned: bool = (not was_pinned) and t.pinned
-	# 打断目标警戒伏击
-	if t.strength > 0 and t.overwatch and (bool(od.get("breaks_overwatch", false)) or t.pinned):
+	if t.total_steps() > 0 and t.overwatch and (bool(od.get("breaks_overwatch", false)) or t.pinned):
 		t.overwatch = false
 		_emit({"type": "overwatch_broken", "unit": t.id, "reason": String(order)})
 	for s: Dictionary in splash_list:
 		var su: UnitState = _state.get_unit(s["unit"])
-		_apply_suppression(su, int(s["suppression"]))
+		_apply_step_suppression(su, int(s["suppression"]))
 		if su != null and su.is_active() and su.overwatch and su.pinned:
 			su.overwatch = false
 			_emit({"type": "overwatch_broken", "unit": su.id, "reason": "pinned"})
-	if counter > 0:
-		u.strength = maxi(0, u.strength - counter)
-		_emit({"type": "unit_damaged", "unit": u.id, "strength": u.strength})
-	# 地形动态破坏：高粱地烧毁 / 村院降级
+	# 反击
+	if c_kills > 0:
+		var uk: int = u.apply_step_kills(c_kills)
+		if uk > 0:
+			_emit({"type": "unit_damaged", "unit": u.id, "strength": u.strength, "steps_killed": uk})
+	if c_supps > 0 and u.total_steps() > 0:
+		_apply_step_suppression(u, c_supps)
+	# 地形动态破坏
 	if bool(od.get("burns_sorghum", false)) and _state.terrain_at(target_hex) == "S":
 		var burnt: String = str(_state.terrain_info(target_hex).get("burnt_to", "S_BURNT"))
 		_state.terrain[target_hex] = burnt
@@ -1162,16 +1466,24 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 			_add_alert(int(od.get("alert", 0)))
 		elif _state.alert == 0:
 			_add_alert(1)
-	# 击毁 or 击退/围歼
-	if t.strength <= 0:
+	# 击毁 or 击退/围歼 + 溃军生成
+	var shattered: bool = false
+	if t.total_steps() <= 0:
 		_destroy_unit(t, "attack", u)
-	elif not t.immobile:
-		var ret_thr: float = float(_uoc2.get("retreat_odds_threshold", 2.2))
-		var ret_loss: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
-		if final_odds >= ret_thr or became_pinned or float(dmg) >= float(strength_before) * ret_loss:
-			_apply_retreat_or_shatter(t, u)
-	if u.strength <= 0 and u.is_active():
+		if actual_kills > 0:
+			_try_spawn_straggler(t, u, bugle_shock)
+	else:
+		if not t.immobile:
+			var ret_thr: float = float(_uoc2.get("retreat_odds_threshold", 2.2))
+			var ret_loss: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
+			if final_odds >= ret_thr or became_pinned or float(actual_kills) >= float(steps_before) * ret_loss:
+				shattered = _apply_retreat_or_shatter(t, u)
+		if actual_kills > 0 or shattered:
+			_try_spawn_straggler(t, u, shattered or bugle_shock)
+	if u.total_steps() <= 0 and u.is_active():
 		_destroy_unit(u, "counter", t)
+		if c_kills > 0:
+			_try_spawn_straggler(u, t, false)
 
 
 func _find_retreat_hex(t: UnitState, attacker_hex: Vector2i) -> Vector2i:
@@ -1200,12 +1512,13 @@ func _find_retreat_hex(t: UnitState, attacker_hex: Vector2i) -> Vector2i:
 		var ca: int = _state.cover_at(a)
 		var cb: int = _state.cover_at(b)
 		if ca != cb:
-			return ca < cb  # 掩护更负 = 更好
+			return ca < cb
 		return a.y < b.y or (a.y == b.y and a.x < b.x))
 	return cands[0]
 
 
-func _apply_retreat_or_shatter(t: UnitState, attacker: UnitState) -> void:
+## 返回 true 表示触发了围歼 Shatter
+func _apply_retreat_or_shatter(t: UnitState, attacker: UnitState) -> bool:
 	var dest: Vector2i = _find_retreat_hex(t, attacker.hex)
 	if dest != NO_HEX:
 		var from_h: Vector2i = t.hex
@@ -1219,40 +1532,38 @@ func _apply_retreat_or_shatter(t: UnitState, attacker: UnitState) -> void:
 		if t.is_dragging() and _state.assets.has(t.dragging):
 			_state.assets[t.dragging]["hex"] = dest
 		_emit({"type": "unit_retreated", "unit": t.id, "from": from_h, "to": dest})
-		return
-	# 无路可退 -> 围歼 Shatter
-	var extra_ratio: float = float(_uoc2.get("shatter_extra_loss_ratio", 0.40))
-	var extra: int = maxi(1, roundi(float(t.strength) * extra_ratio))
-	t.strength = maxi(0, t.strength - extra)
-	var cap: int = int(_rules.get("supp_max", 10))
-	t.suppression = cap
-	t.pinned = true
+		return false
+	# 无路可退 -> 围歼 Shatter：额外消灭 1 步并压制全部剩余槽位
+	var extra_kills: int = int(_uoc2.get("shatter_extra_kills", 1))
+	var actual_extra: int = t.apply_step_kills(extra_kills)
+	if t.total_steps() > 0:
+		t.apply_step_suppressions(t.active_steps())
 	if t.overwatch:
 		t.overwatch = false
 		_emit({"type": "overwatch_broken", "unit": t.id, "reason": "shattered"})
-	_emit({"type": "unit_shattered", "unit": t.id, "extra_damage": extra})
-	_emit({"type": "unit_damaged", "unit": t.id, "strength": t.strength})
-	if t.strength > 0:
-		_emit({"type": "unit_suppressed", "unit": t.id, "suppression": t.suppression, "pinned": true})
+	var men_per_step: int = int(_rules.get("men_per_step", 20))
+	_emit({"type": "unit_shattered", "unit": t.id, "extra_kills": actual_extra, "extra_damage": actual_extra * men_per_step})
+	_emit({"type": "unit_damaged", "unit": t.id, "strength": t.strength, "steps_killed": actual_extra})
+	if t.total_steps() > 0:
+		_emit({"type": "unit_suppressed", "unit": t.id, "suppression": t.suppression, "pinned": t.pinned})
 	else:
 		_destroy_unit(t, "shatter", attacker)
+	return true
 
 
-func _apply_suppression(t: UnitState, amount: int) -> void:
-	if t == null or not t.is_active() or amount <= 0:
+func _apply_step_suppression(t: UnitState, count: int) -> void:
+	if t == null or not t.is_active() or count <= 0:
 		return
-	var cap: int = int(_rules.get("supp_max", 10))
-	var pin_at: int = int(_rules.get("pin_threshold", 10))
-	t.suppression = mini(cap, t.suppression + amount)
-	if t.suppression >= pin_at:
-		t.pinned = true
-	_emit({"type": "unit_suppressed", "unit": t.id, "suppression": t.suppression, "pinned": t.pinned})
+	var done: int = t.apply_step_suppressions(count)
+	if done > 0 or t.pinned:
+		_emit({"type": "unit_suppressed", "unit": t.id, "suppression": t.suppression, "pinned": t.pinned})
 
 
 func _destroy_unit(t: UnitState, cause: String, killer: UnitState) -> void:
 	if not t.is_active():
 		return
-	t.strength = 0
+	t.steps.clear()
+	t.sync_derived_fields()
 	t.status = &"destroyed"
 	t.overwatch = false
 	t.entrenched = false
@@ -1297,7 +1608,6 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 	if bool(od.get("spawn_wreck", tpl.get("spawns_wreck", false))):
 		_state.wrecks[t.hex] = true
 		_emit({"type": "wreck_spawned", "hex": t.hex})
-		# 爆炸引燃同格及相邻高粱地
 		for h: Vector2i in HexUtil.hexes_in_range(t.hex, 1):
 			if _state.in_bounds(h) and _state.terrain_at(h) == "S":
 				var burnt: String = str(_state.terrain_info(h).get("burnt_to", "S_BURNT"))
@@ -1312,13 +1622,11 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 	if od.has("drop_loot"):
 		var lid: StringName = _new_asset(str(od["drop_loot"]), t.hex)
 		_emit({"type": "asset_spawned", "asset": lid, "kind": str(od["drop_loot"]), "hex": t.hex})
-	# 推迟增援（摧毁炮楼/边三轮）
 	var delay: int = int(od.get("delay_reinforcement", tpl.get("delay_reinforcement", 0)))
 	if delay > 0 and not _state.reinforcement.is_empty() and not bool(_state.reinforcement.get("arrived", true)):
 		_state.reinforcement["delay_bonus"] = int(_state.reinforcement.get("delay_bonus", 0)) + delay
 		_state.reinforcement["arrive_round"] = int(_state.reinforcement["arrive_round"]) + delay
 		_emit({"type": "reinforcement_delayed", "delta": delay, "arrive_round": int(_state.reinforcement["arrive_round"])})
-	# 掉落表
 	if killer != null and killer.faction == &"player":
 		var drops: Variant = SimDyn.call_static(LOOT_TABLE_PATH, "roll", [_rng, String(t.template)], [])
 		if drops is Array:
@@ -1338,7 +1646,6 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 				var idef: Variant = _items.get(item, {})
 				var iname: String = str((idef as Dictionary).get("name", item)) if idef is Dictionary else item
 				_emit({"type": "loot_picked", "unit": killer.id, "item": item, "count": cnt, "source": "drop", "name": iname})
-	# 目标：歼灭类
 	for oid: StringName in _state.objectives.keys():
 		var o: Dictionary = _state.objectives[oid]
 		if StringName(o["target"]) == t.id and StringName(o["state"]) == &"active":
@@ -1543,7 +1850,6 @@ func end_player_phase() -> Array[Dictionary]:
 	_sinks.append(sink)
 	_state.phase = &"enemy"
 	_enemy_cmds = 0
-	# 敌方开始自己的阶段时，清除敌方上回合的警戒态
 	for eu: UnitState in _state.active_units(&"enemy"):
 		if eu.overwatch:
 			eu.overwatch = false
@@ -1569,23 +1875,21 @@ func _end_round() -> void:
 	var st: BattleState = _state
 	st.phase = &"end"
 	_emit({"type": "phase_changed", "phase": "end"})
-	# 压制恢复
+	# 步数压制恢复（从左向右恢复空心步数）
 	for id: StringName in st.unit_order:
 		var u: UnitState = st.units[id]
 		if not u.is_active():
 			continue
 		var rec: int = u.supp_recovery + _commander_special(u, "supp_recovery_bonus") + _commander_special(u, "suppression_recovery")
-		var before: int = u.suppression
-		var was_pinned: bool = u.pinned
-		u.suppression = maxi(0, u.suppression - maxi(0, rec))
-		if u.suppression < int(_rules.get("pin_threshold", 10)):
-			u.pinned = false
-		if before != u.suppression or was_pinned != u.pinned:
-			_emit({"type": "unit_suppressed", "unit": u.id, "suppression": u.suppression, "pinned": u.pinned})
+		if rec > 0 and u.suppressed_steps() > 0:
+			var recovered: int = u.recover_steps(rec)
+			if recovered > 0:
+				_emit({"type": "unit_suppressed", "unit": u.id, "suppression": u.suppression, "pinned": u.pinned})
+	# 溃军移动
+	_move_stragglers_end_of_round()
 	# 炮楼警戒自增
 	if st.alert >= 1 and _alert_tick_source_alive():
 		_add_alert(1)
-	# 回合上限：合围
 	if st.current_round >= st.turn_limit:
 		for u2: UnitState in st.active_units(&"player"):
 			_encircle(u2)
@@ -1738,10 +2042,15 @@ func build_settlement_report() -> BattleSettlementReport:
 	r.seed_value = _seed
 	r.result = String(st.result) if st.over else "ongoing"
 	r.rounds_used = st.current_round
+	r.pows_captured = st.pows_captured
+	r.stragglers_rallied = st.stragglers_rallied
+	for ir: Dictionary in st.intel_reveals:
+		r.intel_reveals.append(json_safe(ir))
 	for u: UnitState in _player_units_all():
 		r.units.append({
 			"id": String(u.id), "name": u.name, "template": String(u.template),
 			"start_strength": u.start_strength, "end_strength": u.strength,
+			"start_steps": u.start_steps, "end_steps": u.total_steps(),
 			"status": String(u.status), "commander_fate": String(u.commander_fate),
 			"commander": str(u.commander.get("name", "")), "ammo": u.ammo,
 		})

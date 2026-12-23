@@ -28,7 +28,7 @@ func _sim_for_drag() -> BattleSim:
 	ctx.units.append(UnitLoadout.make("inf", "一连", "inf_company", 80, 0, 6))
 	ctx.units.append(UnitLoadout.make("sw", "大刀连", "sword_company", 70, 0, 4))
 	ctx.units.append(UnitLoadout.make("mg", "机枪排", "mg_platoon", 30, 0, 8))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 19)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 19, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
 	return sim
@@ -110,7 +110,7 @@ func test_convoy_exit_fails_primary_and_opens_extraction() -> void:
 	})
 	var ctx: BaseSupportContext = BaseSupportContext.new()
 	ctx.units.append(UnitLoadout.make("inf", "一连", "inf_company", 80))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 5)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 5, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(s: BattleSim) -> void:
 		var exit_hex: Vector2i = HexUtil.offset_to_axial(Vector2i(8, 2))

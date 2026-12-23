@@ -15,7 +15,7 @@ func _make_sim(terrain_rows: Array, enemies: Array = [], player_pos: Array = [[2
 	})
 	var ctx: BaseSupportContext = BaseSupportContext.new()
 	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 80, 0, 6))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 42)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 42, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass
 	return sim

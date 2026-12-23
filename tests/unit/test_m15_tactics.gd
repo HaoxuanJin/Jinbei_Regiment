@@ -20,7 +20,7 @@ func test_overwatch_intercept_and_feint_break() -> void:
 	})
 	var ctx: BaseSupportContext = BaseSupportContext.new()
 	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 80, 0, 6))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 21)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 21, false)
 	sim.auto_write_report = false
 	# 玩家架设警戒伏击（射程 3）
 	var ow_evs: Array[Dictionary] = sim.execute({"type": "overwatch", "unit": &"p1"})
@@ -68,7 +68,7 @@ func test_retreat_and_zoc_shatter() -> void:
 	var ctx: BaseSupportContext = BaseSupportContext.new()
 	ctx.units.append(UnitLoadout.make("sw", "大刀连", "sword_company", 70, 2, 4))
 	ctx.units.append(UnitLoadout.make("inf", "一连", "inf_company", 80, 0, 6))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 33)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 33, false)
 	sim.auto_write_report = false
 	var prev: AttackPreview = sim.preview_attack(&"sw", &"melee", &"e1")
 	assert_true(prev.retreat_likely, "strong melee likely triggers retreat")
@@ -102,8 +102,8 @@ func test_entrench_sabotage_road_and_sorghum_burn() -> void:
 		"loot": [],
 	})
 	var ctx: BaseSupportContext = BaseSupportContext.new()
-	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 80, 0, 6))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 44)
+	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 100, 0, 6, {}, ["inf", "inf", "eng", "inf", "inf"]))
+	var sim: BattleSim = BattleSim.create(lv, ctx, 44, false)
 	sim.auto_write_report = false
 	# 掘壕（2 AP）
 	var ent_evs: Array[Dictionary] = sim.execute({"type": "entrench", "unit": &"p1"})
@@ -131,7 +131,7 @@ func test_entrench_sabotage_road_and_sorghum_burn() -> void:
 func test_undo_move_and_range_threat_queries() -> void:
 	var lv: Dictionary = LevelLoader.load_level()
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(88))
-	var sim: BattleSim = BattleSim.create(lv, ctx, 88)
+	var sim: BattleSim = BattleSim.create(lv, ctx, 88, false)
 	sim.auto_write_report = false
 	assert_false(sim.can_undo_move(), "cannot undo before moving")
 	var u: UnitState = sim.get_unit(&"c1_1")
