@@ -22,8 +22,8 @@ func muzzle_burst(from: Vector3, to: Vector3, shots: int, color: Color = Color(1
 		_tracer(from + Vector3(0, 0.28, 0) + jitter * 0.4, to + Vector3(0, 0.22, 0) + jitter, color)
 		if i % 2 == 0:
 			Sfx.play(&"rifle" if shots < 6 else &"mg")
-		await _later(0.06 if shots >= 6 else 0.11)
-	await _later(0.14)
+		await _later(0.11 if shots >= 6 else 0.18)
+	await _later(0.24)
 
 
 func _flash(p: Vector3, color: Color, life: float) -> void:
@@ -63,7 +63,7 @@ func _tracer(from: Vector3, to: Vector3, color: Color) -> Tween:
 		mi.look_at_from_position(from, to, Vector3.UP)
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(_safe_speed())
-	tw.tween_property(mi, "position", to, 0.14)
+	tw.tween_property(mi, "position", to, 0.24)
 	tw.tween_callback(mi.queue_free)
 	return tw
 
@@ -200,8 +200,8 @@ func popup(p: Vector3, text: String, color: Color, size: int = 56, life: float =
 func melee_clash(p: Vector3) -> void:
 	Sfx.play(&"melee")
 	for i: int in 5:
-		_flash(p + Vector3(randf_range(-0.3, 0.3), 0.3, randf_range(-0.3, 0.3)), Color(1.0, 0.9, 0.7), 0.1)
-		await _later(0.08)
+		_flash(p + Vector3(randf_range(-0.3, 0.3), 0.3, randf_range(-0.3, 0.3)), Color(1.0, 0.9, 0.7), 0.14)
+		await _later(0.13)
 	explosion(p, false)
 
 
@@ -261,7 +261,7 @@ func projectile_arc(from: Vector3, to: Vector3, arc_height: float = 1.6) -> void
 	trail.position = Vector3.ZERO
 	var p0: Vector3 = from + Vector3(0, 0.35, 0)
 	var p1: Vector3 = to + Vector3(0, 0.15, 0)
-	var dur: float = 0.36
+	var dur: float = 0.62
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(_safe_speed())
 	tw.tween_method(func(t: float) -> void:

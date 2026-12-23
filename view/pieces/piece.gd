@@ -341,9 +341,9 @@ func anim_melee_lunge(target_world: Vector3, speed: float = 1.0) -> void:
 	var impact: Vector3 = orig.lerp(target_world, 0.68) + Vector3(0, 0.16, 0)
 	_lunge_tween = create_tween()
 	_lunge_tween.set_speed_scale(maxf(speed, 0.1))
-	_lunge_tween.tween_property(self, "position", windup, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_lunge_tween.tween_property(self, "position", impact, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-	_lunge_tween.tween_property(self, "position", orig, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_property(self, "position", windup, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_property(self, "position", impact, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	_lunge_tween.tween_property(self, "position", orig, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await _lunge_tween.finished
 
 
@@ -359,9 +359,9 @@ func anim_retreat_stagger(target_world: Vector3, speed: float = 1.0) -> void:
 		return
 	var tw: Tween = create_tween()
 	tw.set_speed_scale(maxf(speed, 0.1))
-	tw.tween_property(self, "position", target_world, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(_visual_root, "rotation:z", 0.26, 0.12)
-	tw.tween_property(_visual_root, "rotation:z", 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "position", target_world, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual_root, "rotation:z", 0.26, 0.20)
+	tw.tween_property(_visual_root, "rotation:z", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await tw.finished
 
 

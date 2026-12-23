@@ -1267,15 +1267,15 @@ func _play_one_event(ev: Dictionary) -> void:
 			Sfx.play(&"turn_start")
 			hud.push_log("[color=#f2bf52]══ 第 %d 回合开始 ══[/color]" % rd)
 			if not _skip_requested:
-				hud.show_banner("第 %d 回合 · 我方行动" % rd, ViewSettings.COL_GOLD, 1.2)
-				await _wait(0.32)
+				hud.show_banner("第 %d 回合 · 我方行动" % rd, ViewSettings.COL_GOLD, 1.35)
+				await _wait(0.55)
 		"phase_changed":
 			var ph: String = str(ev.get("phase", ""))
 			if ph == "enemy":
 				hud.push_log("[color=#e07060]— 敌军行动阶段 —[/color]")
 				if not _skip_requested:
-					hud.show_banner("敌军行动阶段", ViewSettings.COL_RED, 0.9)
-					await _wait(0.12 if ViewSettings.skip_enemy_dice else 0.35)
+					hud.show_banner("敌军行动阶段", ViewSettings.COL_RED, 1.1)
+					await _wait(0.20 if ViewSettings.skip_enemy_dice else 0.58)
 		"unit_moved":
 			var uid: StringName = StringName(ev.get("unit", &""))
 			var path: Array = ev.get("path", [])
@@ -1315,7 +1315,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				fx.popup(psh.position + Vector3(0, 1.0, 0), "警戒拦截！", Color(1.0, 0.45, 0.15), 58, 1.2)
 			hud.push_log("[color=#ff8833]【警戒拦截】%s 开火拦截！[/color]" % _unit_name(sh))
 			if not _skip_requested:
-				await _wait(0.22)
+				await _wait(0.40)
 		"unit_entrenched":
 			var uid_en: StringName = StringName(ev.get("unit", &""))
 			var act: bool = bool(ev.get("active", true))
@@ -1383,7 +1383,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				fx.shatter_fx(ps.position)
 				ps.anim_hit_shake()
 			hud.push_log("[color=#ff3322]【围歼！】%s 无路可退，额外损失 %d 兵力并钉死！[/color]" % [_unit_name(uid_s), ex_d])
-			await _wait(0.35)
+			await _wait(0.58)
 		"unit_destroyed":
 			var uid4: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid4):
@@ -1394,7 +1394,7 @@ func _play_one_event(ev: Dictionary) -> void:
 					fx.explosion(p4.position, big)
 				p4.mark_destroyed()
 			hud.push_log("[color=#ff6644]【歼灭】%s 覆灭！[/color]" % _unit_name(uid4))
-			await _wait(0.32)
+			await _wait(0.54)
 		"wreck_spawned":
 			board.sync_wrecks(state.wrecks)
 			hud.push_log("[color=#c0a070]车辆残骸阻断公路，步兵在此获防御 +1[/color]")
@@ -1456,7 +1456,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			if unit_pieces.has(uid9):
 				(unit_pieces[uid9] as Piece).visible = false
 			hud.push_log("[color=#80d070]【撤离】%s 安全撤出战场！[/color]" % _unit_name(uid9))
-			await _wait(0.25)
+			await _wait(0.42)
 		"unit_exited":
 			var uid10: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid10):
@@ -1480,7 +1480,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			if not _skip_requested:
 				hud.show_banner("日军增援已抵达！", ViewSettings.COL_RED, 1.4)
 			_sync_all_pieces()
-			await _wait(0.4)
+			await _wait(0.65)
 		"objective_updated":
 			var oid: StringName = StringName(ev.get("id", &""))
 			var ost: String = str(ev.get("state", ""))
@@ -1536,8 +1536,8 @@ func _anim_move(uid: StringName, path: Array) -> void:
 		var target: Vector3 = board.hex_top(h)
 		var start_p: Vector3 = p.position
 		var step_dir: Vector3 = target - start_p
-		await p.turn_toward(step_dir, 0.08, move_speed)
-		var step_dur: float = 0.22 if is_vehicle else 0.24
+		await p.turn_toward(step_dir, 0.15, move_speed)
+		var step_dur: float = 0.40 if is_vehicle else 0.44
 		var drag_start: Vector3 = dragged_piece.position if dragged_piece != null else Vector3.ZERO
 		var drag_end: Vector3 = target - step_dir.normalized() * 0.50 if step_dir.length_squared() > 1e-4 else target
 		var tw: Tween = create_tween()
@@ -1608,11 +1608,11 @@ func _anim_attack(ev: Dictionary) -> void:
 		var atk_speed: float = maxf(ViewSettings.anim_speed, 0.1) * (1.8 if fast_enemy else 1.0)
 		if not _skip_requested:
 			cam_rig.look_at_point((from_p + to_p) * 0.5, fast_enemy)
-			await ap.turn_toward(dir, 0.12, atk_speed)
+			await ap.turn_toward(dir, 0.22, atk_speed)
 			if order_id == &"melee":
 				# 白刃冲锋：蓄力前扑 + 弧形刀光 + 撞击顿帧
 				ap.anim_melee_lunge(to_p, ViewSettings.anim_speed)
-				await _wait(0.18)
+				await _wait(0.30)
 				fx.slash_arc(to_p, dir)
 				await fx.melee_clash(to_p)
 				cam_rig.add_shake(0.48)
@@ -1660,7 +1660,7 @@ func _anim_attack(ev: Dictionary) -> void:
 	if counter > 0:
 		msg += "（反击-%d步）" % counter
 	hud.push_log(msg)
-	await _wait(0.24)
+	await _wait(0.42)
 
 
 func _show_settlement() -> void:

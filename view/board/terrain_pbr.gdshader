@@ -4,9 +4,9 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // 4-layer splatmap weights packed in vertex COLOR:
 // R = dry_loess, G = mud_road, B = gravel_rubble, A = autumn_grass
 uniform bool has_pbr_textures = false;
-uniform float uv_scale = 0.38;
-uniform float detail_uv_scale = 1.15;
-uniform float normal_strength = 1.15;
+uniform float uv_scale = 0.23;
+uniform float detail_uv_scale = 0.70;
+uniform float normal_strength = 0.75;
 uniform float puddle_level = 0.52;
 
 uniform sampler2D tex_loess_albedo : source_color, filter_linear_mipmap, repeat_enable;
@@ -109,7 +109,7 @@ void fragment() {
 		float r_mud = texture(tex_mud_rough, uv_a * 1.15).r;
 		float r_gravel = texture(tex_gravel_rough, uv_a * 1.25).r;
 		float r_grass = texture(tex_grass_rough, uv_a * 1.1).r;
-		rough = clamp(r_loess * w.r + r_mud * w.g + r_gravel * w.b + r_grass * w.a, 0.35, 0.98);
+		rough = clamp(r_loess * w.r + r_mud * w.g + r_gravel * w.b + r_grass * w.a, 0.68, 0.96);
 	} else {
 		// Rich procedural fallback before scanned CC0 PBR textures are loaded
 		vec3 c_loess = mix(vec3(0.46, 0.38, 0.27), vec3(0.56, 0.47, 0.34), micro);
@@ -117,7 +117,7 @@ void fragment() {
 		vec3 c_gravel = mix(vec3(0.36, 0.34, 0.30), vec3(0.49, 0.46, 0.40), micro);
 		vec3 c_grass = mix(vec3(0.28, 0.31, 0.16), vec3(0.44, 0.40, 0.21), micro);
 		albedo = c_loess * w.r + c_mud * w.g + c_gravel * w.b + c_grass * w.a;
-		rough = clamp(0.92 * w.r + 0.68 * w.g + 0.88 * w.b + 0.86 * w.a, 0.45, 0.96);
+		rough = clamp(0.92 * w.r + 0.72 * w.g + 0.88 * w.b + 0.86 * w.a, 0.68, 0.96);
 		// Procedural normal perturbation from micro height
 		float nx = fbm(wp * 2.4 + vec2(0.08, 0.0)) - fbm(wp * 2.4 - vec2(0.08, 0.0));
 		float nz = fbm(wp * 2.4 + vec2(0.0, 0.08)) - fbm(wp * 2.4 - vec2(0.0, 0.08));
@@ -144,10 +144,15 @@ void fragment() {
 	rough = mix(rough, 0.28, wet_rim * 0.55);
 	rough = mix(rough, 0.06, puddle);
 
+	// Distance-attenuated normal strength: crisp closeup (<=10m: 0.75), smooth mid-far (10~28m -> 0.22)
+	float cam_dist = length(VERTEX);
+	float dist_k = 1.0 - smoothstep(10.0, 28.0, cam_dist);
+	float n_depth = mix(0.22, normal_strength, dist_k);
+
 	ALBEDO = albedo;
 	NORMAL_MAP = n_tan;
-	NORMAL_MAP_DEPTH = mix(normal_strength, 0.08, puddle);
+	NORMAL_MAP_DEPTH = mix(n_depth, 0.08, puddle);
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.42, 0.88, puddle);
+	SPECULAR = mix(0.32, 0.88, puddle);
 	METALLIC = mix(0.0, 0.10, puddle);
 }
