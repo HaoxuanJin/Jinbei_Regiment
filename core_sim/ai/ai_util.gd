@@ -1,6 +1,6 @@
 class_name AIUtil
 extends RefCounted
-## EnemyAI / PlayerBot 共用的纯逻辑工具（M1.5：6 AP 统一池 + 纯 UoC2 有效兵力比）。
+## EnemyAI / PlayerBot 共用的纯逻辑工具（M2.5：UoC2 圆点步数制 + 6 AP 统一池 + 纯 UoC2 有效兵力比）。
 ## 只读 BattleState；所有行动经 BattleSim.execute。不读取 SimRng（不偷看未来骰子）。
 
 const INF: float = 1.0e9
@@ -126,23 +126,24 @@ static func estimate_los(state: BattleState, a: Vector2i, b: Vector2i) -> bool:
 	return true
 
 
-# ---------------- 纯 UoC2 战果汇总与移动预估 ----------------
+# ---------------- M2.5 圆点步数 UoC2 战果汇总与移动预估 ----------------
 
-## 从 M1.5 AttackPreview 汇总：期望伤害、期望压制、击毁倾向、钉死倾向、击退/围歼/冲锋号/破警戒
+## 从 M2.5 AttackPreview 汇总：期望消灭步数、期望压制步数、歼灭倾向、钉死倾向、击退/围歼/冲锋号/破警戒/反击
 static func summarize_preview(p: AttackPreview, target: UnitState) -> Dictionary:
-	var e_dmg: float = minf(float(p.expected_damage), float(target.strength))
-	var e_supp: float = minf(float(p.expected_suppression), maxf(0.0, 10.0 - float(target.suppression)))
+	var tot: int = maxi(1, target.total_steps())
+	var act: int = target.active_steps()
+	var e_kills: float = minf(float(p.expected_kills), float(tot))
+	var e_supp: float = minf(float(p.expected_suppressions), float(maxi(0, act - p.expected_kills)))
 	var p_kill: float = 0.0
-	if target.strength > 0:
-		if p.expected_damage_min >= target.strength:
-			p_kill = 1.0
-		elif p.expected_damage >= target.strength:
-			p_kill = 0.65
-		elif p.expected_damage_max >= target.strength:
-			p_kill = 0.25
-	var p_pin: float = 1.0 if (not target.pinned and target.suppression + p.expected_suppression >= 10) else 0.0
+	if p.expected_kills_min >= tot:
+		p_kill = 1.0
+	elif p.expected_kills >= tot:
+		p_kill = 0.7
+	elif p.expected_kills_max >= tot:
+		p_kill = 0.3
+	var p_pin: float = 1.0 if (not target.pinned and act > 0 and p.expected_kills + p.expected_suppressions >= act) else 0.0
 	return {
-		"e_dmg": e_dmg,
+		"e_kills": e_kills,
 		"e_supp": e_supp,
 		"p_kill": p_kill,
 		"p_pin": p_pin,
@@ -150,22 +151,23 @@ static func summarize_preview(p: AttackPreview, target: UnitState) -> Dictionary
 		"shatter_risk": p.shatter_risk,
 		"bugle_likely": p.bugle_likely,
 		"will_break_overwatch": p.will_break_overwatch,
-		"counter_damage": float(p.expected_counter_damage),
+		"counter_kills": float(p.expected_counter_kills),
+		"counter_supp": float(p.expected_counter_suppressions),
 		"net_odds": p.net_odds,
 	}
 
 
-## 在假想位置 from_hex 用 order 攻击 target 的 UoC2 近似期望（用于移动规划；真实攻击用 preview_attack）
+## 在假想位置 from_hex 用 order 攻击 target 的 M2.5 UoC2 近似步数期望（用于移动规划；真实攻击用 preview_attack）
 static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: Vector2i, target: UnitState, order: StringName) -> Dictionary:
 	var odef: Dictionary = state.orders_table.get(String(order), state.orders_table.get(order, {}))
 	var rng: int = int(odef.get("range", 3))
 	var dist: int = HexUtil.distance(from_hex, target.hex)
 	if dist > rng or dist == 0:
-		return {"valid": false, "e_dmg": 0.0, "e_supp": 0.0, "net_odds": -5.0}
+		return {"valid": false, "e_kills": 0.0, "e_supp": 0.0, "net_odds": -5.0}
 	var atk_mult: float = float(odef.get("attack_mult", 1.0))
 	var atk_eff: float = attacker.effective_strength() * atk_mult
 	var def_eff: float = target.effective_strength() * maxf(0.1, target.def_mult)
-	var base_odds: float = clampf(log(atk_eff / maxf(1.0, def_eff)) / LOG_1_5, -4.0, 4.0)
+	var base_odds: float = clampf(log(maxf(0.1, atk_eff) / maxf(0.1, def_eff)) / LOG_1_5, -4.0, 4.0)
 	var shifts: int = 0
 	if not bool(odef.get("ignores_cover", false)):
 		shifts += effective_cover(state, target.hex)
@@ -173,6 +175,10 @@ static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: V
 			shifts -= 1
 	elif target.has_tag(&"blockhouse"):
 		shifts -= 1
+	if target.has_tag(&"blockhouse") and attacker.has_active_step(&"eng"):
+		shifts += 3
+	if target.intel_marked:
+		shifts += 1
 	if state.elevation_at(from_hex) > state.elevation_at(target.hex) and state.elevation_at(from_hex) >= 1:
 		shifts += 1
 	if attacker.faction == &"enemy":
@@ -187,7 +193,7 @@ static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: V
 		shifts += 2
 	if target.has_facing:
 		shifts += HexUtil.flank_shift(target.hex, target.facing, from_hex)
-	if order == &"melee" and attacker.has_tag(&"sword"):
+	if order == &"melee" and attacker.has_active_step(&"sword"):
 		shifts += 2
 	var flank: int = 0
 	for u: UnitState in state.active_units(attacker.faction):
@@ -197,11 +203,9 @@ static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: V
 	var net_odds: float = clampf(base_odds + float(shifts) * 0.55, -5.0, 6.0)
 	var dmg_scale: float = float(odef.get("damage_scale", 1.0))
 	var supp_scale: float = float(odef.get("supp_scale", 1.0))
-	var supp_add: float = float(odef.get("supp_add", 0))
-	var dmg_ratio: float = clampf(0.16 + 0.085 * net_odds, 0.04, 0.72) * dmg_scale
-	var e_dmg: float = 0.0 if net_odds <= -3.5 else minf(float(target.strength), maxf(1.0, roundf(float(target.strength) * dmg_ratio)))
-	var e_supp: float = maxf(1.0, roundf((2.2 + 0.65 * net_odds) * supp_scale + supp_add))
-	return {"valid": true, "e_dmg": e_dmg, "e_supp": e_supp, "net_odds": net_odds, "shifts": shifts}
+	var e_kills: float = clampf((0.45 + 0.35 * net_odds) * dmg_scale, 0.0, float(target.total_steps()))
+	var e_supp: float = clampf((0.9 + 0.3 * net_odds) * supp_scale, 0.0, float(target.active_steps()))
+	return {"valid": true, "e_kills": e_kills, "e_supp": e_supp, "net_odds": net_odds, "shifts": shifts}
 
 
 # ---------------- 命令/目标辅助 ----------------
@@ -241,21 +245,22 @@ static func nearest_dist(hex: Vector2i, units: Array[UnitState]) -> int:
 	return best
 
 
-## hex 上的可视/可射击威胁：按有效兵力评估，警戒伏击单位额外加成
+## hex 上的可视/可射击威胁：按 M2.5 有效步数战力评估，警戒伏击单位额外加成
 static func threat_at(state: BattleState, hex: Vector2i, shooters: Array[UnitState], max_range: int = 3) -> float:
 	var t: float = 0.0
 	for u: UnitState in shooters:
 		var d: int = HexUtil.distance(u.hex, hex)
 		var r: int = max_range
-		if u.has_tag(&"mg"):
+		var has_mortar: bool = u.has_active_step(&"mortar")
+		if u.has_active_step(&"mg"):
 			r = 5
-		elif u.has_tag(&"grenadier"):
+		elif has_mortar:
 			r = 4
-		if d <= r and d > 0 and (u.has_tag(&"grenadier") or estimate_los(state, u.hex, hex)):
-			var w: float = 1.0 if d > 1 else 1.4
+		if d <= r and d > 0 and (has_mortar or estimate_los(state, u.hex, hex)):
+			var w: float = 1.0 if d > 1 else 1.35
 			if u.overwatch and (not u.has_facing or HexUtil.in_front_arc(u.hex, u.facing, hex)):
 				w *= 1.5
-			t += (u.effective_strength() / 20.0) * w
+			t += u.effective_strength() * w
 	return t
 
 

@@ -97,7 +97,7 @@ func _run(seeds: int, start: int, styles: Array[StringName], verbose: bool) -> i
 func play_one(level: Dictionary, sd: int, style: StringName) -> Dictionary:
 	var err_before: int = _logger.errors
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(sd))
-	var sim: BattleSim = BattleSim.create(level.duplicate(true), ctx, sd)
+	var sim: BattleSim = BattleSim.create(level.duplicate(true), ctx, sd, false)
 	sim.auto_write_report = false
 	var state: BattleState = sim.get_state()
 	var deadlock: String = ""
@@ -145,30 +145,33 @@ func play_one(level: Dictionary, sd: int, style: StringName) -> Dictionary:
 	var extracted: int = 0
 	var destroyed: int = 0
 	var encircled: int = 0
-	var sig_parts: Array[String] = [result, str(state.current_round), str(state.alert_peak)]
+	var sig_parts: Array[String] = [result, str(state.current_round), str(state.alert_peak), str(state.pows_captured), str(state.stragglers_rallied)]
 	for id: StringName in state.unit_order:
 		var u: UnitState = state.units[id]
-		sig_parts.append("%s:%s:%d:%d" % [id, u.status, u.strength, u.suppression])
+		sig_parts.append("%s:%s:%d:%d" % [id, u.status, u.total_steps(), u.suppressed_steps()])
 		if u.faction != &"player":
 			continue
-		start_total += u.start_strength
+		var st_steps: int = maxi(1, u.start_steps) if u.start_steps > 0 else maxi(1, u.start_strength)
+		var cur_steps: int = u.total_steps() if u.start_steps > 0 else u.strength
+		start_total += st_steps
 		match u.status:
 			&"extracted":
 				extracted += 1
-				lost += u.start_strength - u.strength
+				lost += st_steps - cur_steps
 			&"destroyed":
 				destroyed += 1
-				lost += u.start_strength
+				lost += st_steps
 			&"encircled":
 				encircled += 1
-				lost += u.start_strength
+				lost += st_steps
 			_:
-				lost += u.start_strength - u.strength
+				lost += st_steps - cur_steps
 	var errs: int = _logger.errors - err_before
 	return {
 		"seed": sd, "style": String(style), "result": result, "rounds": state.current_round,
 		"deadlock": deadlock, "errors": errs, "gun": gun, "blockhouse": bh, "crates": crates,
 		"alert_peak": state.alert_peak, "loss_pct": float(lost) / float(maxi(1, start_total)),
+		"pows": state.pows_captured, "rallied": state.stragglers_rallied,
 		"extracted": extracted, "destroyed": destroyed, "encircled": encircled,
 		"player_cmds": player_cmds, "enemy_cmds": enemy_cmds, "max_enemy_cmds": max_enemy_cmds,
 		"rejections": rejections, "signature": "|".join(sig_parts),
@@ -186,8 +189,8 @@ func _row_line(r: Dictionary) -> String:
 
 func _report(rows: Array[Dictionary], styles: Array[StringName], det_ok: bool, ms: int) -> bool:
 	print("")
-	print("=== 晋北铁流 M1.5 autobattle: l01_convoy_ambush, %d 局 (%.1fs) ===" % [rows.size(), float(ms) / 1000.0])
-	print("%-9s %5s %5s %5s %5s %6s %6s %6s %6s %6s %6s %6s" % ["style", "win", "part", "lose", "dead", "rounds", "gun%", "bh%", "crate", "alert", "loss%", "err"])
+	print("=== 晋北铁流 M2.5 autobattle: l01_convoy_ambush, %d 局 (%.1fs) ===" % [rows.size(), float(ms) / 1000.0])
+	print("%-9s %5s %5s %5s %5s %6s %6s %6s %6s %6s %6s %5s %5s" % ["style", "win", "part", "lose", "dead", "rounds", "gun%", "bh%", "crate", "alert", "loss%", "pows", "err"])
 	var tot_win: int = 0
 	var tot_lose: int = 0
 	var tot_dead: int = 0
@@ -210,6 +213,7 @@ func _report(rows: Array[Dictionary], styles: Array[StringName], det_ok: bool, m
 		var crates: float = 0.0
 		var alert: float = 0.0
 		var loss: float = 0.0
+		var pows: float = 0.0
 		for r: Dictionary in rows:
 			if s2 != "ALL" and str(r["style"]) != s2:
 				continue
@@ -232,12 +236,13 @@ func _report(rows: Array[Dictionary], styles: Array[StringName], det_ok: bool, m
 			crates += float(r["crates"])
 			alert += float(r["alert_peak"])
 			loss += float(r["loss_pct"])
+			pows += float(r.get("pows", 0))
 			if s2 == "ALL" and int(r["rounds"]) > MAX_ROUNDS:
 				over_limit += 1
 		if n == 0:
 			continue
 		var fn: float = float(n)
-		print("%-9s %5d %5d %5d %5d %6.1f %5.0f%% %5.0f%% %6.2f %6.1f %5.0f%% %6d" % [s2, w, p, l, d, rounds / fn, 100.0 * gun / fn, 100.0 * bh / fn, crates / fn, alert / fn, 100.0 * loss / fn, e])
+		print("%-9s %5d %5d %5d %5d %6.1f %5.0f%% %5.0f%% %6.2f %6.1f %5.0f%% %5.2f %5d" % [s2, w, p, l, d, rounds / fn, 100.0 * gun / fn, 100.0 * bh / fn, crates / fn, alert / fn, 100.0 * loss / fn, pows / fn, e])
 		if s2 == "ALL":
 			tot_win = w
 			tot_lose = l

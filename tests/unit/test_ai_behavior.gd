@@ -1,5 +1,6 @@
 extends TestCase
-## AI 模块单元测试（M1.5）：EnemyAI（车队东进/断路停车/惊动停车/警戒伏击/全钉死无死锁/确定性）与 PlayerBot（完整局流程）。
+## AI 模块单元测试（M2.5）：EnemyAI（车队东进/断路停车/惊动停车/警戒伏击/全钉死无死锁/确定性）、
+## PlayerBot（步数制完整局）与战前部署阶段（deploy_move + start_battle）。
 
 const LEVEL_PATH: String = "res://data/levels/l01_convoy_ambush.json"
 
@@ -10,12 +11,33 @@ func _load_level() -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-func _make_sim(sd: int) -> BattleSim:
+func _make_sim(sd: int, start_in_deployment: bool = false) -> BattleSim:
 	var lv: Dictionary = _load_level()
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(SimRng.new(sd))
-	var sim: BattleSim = BattleSim.create(lv, ctx, sd)
+	var sim: BattleSim = BattleSim.create(lv, ctx, sd, start_in_deployment)
 	sim.auto_write_report = false
 	return sim
+
+
+func test_deployment_phase_deploy_move_and_start_battle() -> void:
+	var sim: BattleSim = _make_sim(100, true)
+	var st: BattleState = sim.get_state()
+	assert_eq(st.phase, &"deployment", "starts in deployment phase")
+	var players: Array[UnitState] = st.active_units(&"player")
+	assert_gt(players.size(), 1, "has player units")
+	var u0: UnitState = players[0]
+	var empty_slot: Vector2i = Vector2i(-999, -999)
+	for h: Vector2i in st.deploy_hexes:
+		if st.unit_at(h) == null:
+			empty_slot = h
+			break
+	assert_true(empty_slot.x > -999, "has free deploy hex")
+	var ev_move: Array[Dictionary] = sim.execute({"type": "deploy_move", "unit": u0.id, "to": empty_slot})
+	assert_true(AIUtil.accepted(ev_move), "deploy_move to empty slot accepted")
+	assert_eq(u0.hex, empty_slot, "unit moved to target deploy hex")
+	var ev_start: Array[Dictionary] = sim.execute({"type": "start_battle"})
+	assert_true(AIUtil.accepted(ev_start), "start_battle accepted")
+	assert_eq(st.phase, &"player", "phase switched to player after start_battle")
 
 
 func test_ai_convoy_advances_unalerted_and_can_exit() -> void:
@@ -40,7 +62,6 @@ func test_ai_convoy_advances_unalerted_and_can_exit() -> void:
 func test_ai_convoy_respects_broken_road() -> void:
 	var sim: BattleSim = _make_sim(104)
 	var st: BattleState = sim.get_state()
-	# 在车队正前方破坏公路（route[3] = [3,6]），验证 road_only 卡车不会穿越 R_BROKEN
 	var block_hex: Vector2i = st.convoy_route[3]
 	st.terrain[block_hex] = "R_BROKEN"
 	sim.end_player_phase()
@@ -70,7 +91,6 @@ func test_ai_uses_overwatch_when_alerted() -> void:
 	var st: BattleState = sim.get_state()
 	st.alert = 2
 	st.convoy_alerted = true
-	# 炮楼与边三轮/护卫在惊动后有剩余 AP 时应合理使用警戒伏击或射击
 	sim.end_player_phase()
 	var any_ow_or_acted: bool = EnemyAI.last_turn_commands > 0
 	for e: UnitState in st.active_units(&"enemy"):
@@ -86,8 +106,7 @@ func test_ai_pinned_enemies_no_deadlock() -> void:
 	st.alert = 3
 	st.convoy_alerted = true
 	for e: UnitState in st.active_units(&"enemy"):
-		e.suppression = 10
-		e.pinned = true
+		e.apply_step_suppressions(e.total_steps())
 	sim.end_player_phase()
 	assert_false(EnemyAI.last_turn_hit_cap, "pinned enemies must not cause deadlock")
 	assert_true(EnemyAI.last_turn_commands < 40, "pinned enemies command count bounded")
@@ -111,8 +130,8 @@ func test_ai_determinism() -> void:
 		var ua: UnitState = sa.units[id]
 		var ub: UnitState = sb.units[id]
 		assert_eq(ua.hex, ub.hex, "same hex for %s" % id)
-		assert_eq(ua.strength, ub.strength, "same strength for %s" % id)
-		assert_eq(ua.suppression, ub.suppression, "same supp for %s" % id)
+		assert_eq(ua.total_steps(), ub.total_steps(), "same steps for %s" % id)
+		assert_eq(ua.suppressed_steps(), ub.suppressed_steps(), "same supp steps for %s" % id)
 
 
 func test_player_bot_full_battle_no_deadlock() -> void:
