@@ -32,10 +32,10 @@
 	"convoy_speed": 4,
 	"convoy_speed_note": "未惊动时车队每个敌方阶段沿 convoy_route 前进的格数（可选字段；缺省则按单位 mp）",
 	"reinforcement": {
-		"base_round": 9,
+		"base_round": 7,
 		"warn_ahead": 3,
 		"min_warn_ahead": 2,
-		"earliest_round": 5,
+		"earliest_round": 4,
 		"thresholds": [4, 8, 12],
 		"entry": [[13, 7], [13, 8], [12, 7]],
 		"composition": ["jp_motor_squad", "jp_motor_squad", "jp_sidecar"]
@@ -46,6 +46,7 @@
 		{"id": "truck_supply", "template": "jp_truck_supply", "at": [0, 6], "role": "convoy", "facing": 0},
 		{"id": "escort_1", "template": "jp_escort_squad", "at": [1, 7], "role": "escort"},
 		{"id": "escort_2", "template": "jp_escort_squad", "at": [3, 7], "role": "escort"},
+		{"id": "escort_3", "template": "jp_escort_squad", "at": [1, 5], "role": "escort"},
 		{"id": "blockhouse", "template": "jp_blockhouse", "at": [12, 6], "role": "static", "facing": 3}
 	],
 	"convoy_route": [
