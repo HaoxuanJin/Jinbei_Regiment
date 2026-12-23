@@ -338,6 +338,38 @@ func get_reachable_ignoring_ap(unit_id: StringName) -> Dictionary:
 	return Pathfinder.reachable(_state, u)
 
 
+## M1.5 §5：攻击射程与视线覆盖信息 {in_range_los: Array[Vector2i], in_range_blocked: Array[Vector2i], range: int}
+func get_attack_range_info(unit_id: StringName, order: StringName = &"") -> Dictionary:
+	var los_list: Array[Vector2i] = []
+	var blk_list: Array[Vector2i] = []
+	return {"in_range_los": los_list, "in_range_blocked": blk_list, "range": 0}
+
+
+## M1.5 §5：全体敌方有效射界重叠热力图（Vector2i -> int）
+func get_enemy_threat_map() -> Dictionary:
+	return {}
+
+
+## M1.5 §5：返回当前剩余 AP 下移动到 to 的折线路径（含首尾）；不可达返回空
+func get_move_path(unit_id: StringName, to: Vector2i) -> Array[Vector2i]:
+	var u: UnitState = _state.get_unit(unit_id)
+	if u == null or not u.is_active():
+		return []
+	var sr: Dictionary = Pathfinder.search(_state, u)
+	return Pathfinder.build_path(sr, u.hex, to)
+
+
+## M1.5 §3.3 / §5：能否撤销上次纯移动
+func can_undo_move() -> bool:
+	return false
+
+
+## M1.5 §3.3 / §5：撤销上次纯移动，返回 move_undone 或 command_rejected 事件
+func undo_last_move() -> Array[Dictionary]:
+	var rej: Array[Dictionary] = [{"type": "command_rejected", "reason": "无可撤销的移动"}]
+	return rej
+
+
 func get_order_def(order: StringName) -> Dictionary:
 	return _state.orders_table.get(String(order), {})
 

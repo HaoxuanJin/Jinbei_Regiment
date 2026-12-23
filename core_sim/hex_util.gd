@@ -7,6 +7,7 @@ const DIRECTIONS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
 	Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1),
 ]
+const DIRS: Array[Vector2i] = DIRECTIONS
 
 
 static func neighbors(hex: Vector2i) -> Array[Vector2i]:
@@ -116,3 +117,46 @@ static func from_array(a: Variant) -> Vector2i:
 		var arr: Array = a
 		return Vector2i(int(arr[0]), int(arr[1]))
 	return Vector2i.ZERO
+
+
+## 返回从 from 指向 to 的最近六角方向下标 (0..5，对应 DIRS)
+static func direction_to(from: Vector2i, to: Vector2i) -> int:
+	if from == to:
+		return 0
+	var dv: Vector3 = to_world(to) - to_world(from)
+	var d2: Vector2 = Vector2(dv.x, dv.z).normalized()
+	var best_i: int = 0
+	var best_dot: float = -2.0
+	for i: int in range(6):
+		var wv: Vector3 = to_world(DIRS[i])
+		var w2: Vector2 = Vector2(wv.x, wv.z).normalized()
+		var dot: float = d2.dot(w2)
+		if dot > best_dot:
+			best_dot = dot
+			best_i = i
+	return best_i
+
+
+## 两个六角方向之间的最小夹角步数 (0..3)
+static func dir_diff(a: int, b: int) -> int:
+	var d: int = posmod(a - b, 6)
+	return mini(d, 6 - d)
+
+
+## target 是否在 origin 朝向 facing 的正面 3 格扇形内（夹角 ≤ 1）
+static func in_front_arc(origin: Vector2i, facing: int, target: Vector2i) -> bool:
+	if origin == target:
+		return true
+	return dir_diff(facing, direction_to(origin, target)) <= 1
+
+
+## 侧后弱点 Shift：正面 3 格扇形内 0，侧翼 +1，正背面 +2
+static func flank_shift(defender_hex: Vector2i, defender_facing: int, attacker_hex: Vector2i) -> int:
+	if defender_hex == attacker_hex:
+		return 0
+	var diff: int = dir_diff(defender_facing, direction_to(defender_hex, attacker_hex))
+	if diff <= 1:
+		return 0
+	if diff == 2:
+		return 1
+	return 2

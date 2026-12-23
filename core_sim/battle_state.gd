@@ -9,6 +9,7 @@ var width: int = 14
 var height: int = 10
 var terrain: Dictionary = {}          # Vector2i -> String 地形 code
 var elevation: Dictionary = {}        # Vector2i -> int（仅存覆盖值；默认取地形表 elevation）
+var wrecks: Dictionary = {}           # Vector2i -> bool（车辆残骸堵路兼 -1 掩护）
 var terrain_table: Dictionary = {}    # code -> {name, move_cost, road_cost, cover, blocks_los, concealment, elevation, passable, destroyed_to}
 var orders_table: Dictionary = {}     # order id -> {...}
 var bands_table: Array[Dictionary] = []
@@ -90,6 +91,18 @@ func is_concealing(hex: Vector2i) -> bool:
 
 func is_road(hex: Vector2i) -> bool:
 	return bool(terrain_info(hex).get("road", false))
+
+
+func is_gully(hex: Vector2i) -> bool:
+	return terrain_at(hex) == "G"
+
+
+func has_wreck(hex: Vector2i) -> bool:
+	return bool(wrecks.get(hex, false))
+
+
+func is_vehicle_blocked(hex: Vector2i) -> bool:
+	return not is_passable(hex) or terrain_at(hex) == "R_BROKEN" or has_wreck(hex)
 
 
 ## 地形本身是否可进入（不考虑单位占据）
