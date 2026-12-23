@@ -30,8 +30,12 @@ var _sel: MeshInstance3D
 var _bar_fill: MeshInstance3D
 var _bar_root: Node3D
 var _flag_root: Node3D
+var _facing_arrow: MeshInstance3D
+var _trench_ring: MeshInstance3D
+var _ow_ring: MeshInstance3D
 var _smoke: CPUParticles3D
 var _flash_t: float = 0.0
+var _shake_t: float = 0.0
 var _sel_t: float = 0.0
 var selected: bool = false
 var destroyed: bool = false
@@ -130,6 +134,7 @@ func _build() -> void:
 		return
 	_build_flag(base_r)
 	_build_bar(base_r)
+	_build_tactical_markers(base_r)
 	_build_info(1.15 if kind == "blockhouse" else 0.78)
 	# 拾取体
 	var body: StaticBody3D = StaticBody3D.new()
@@ -339,6 +344,93 @@ func _build_flag(base_r: float) -> void:
 		_flag_root.add_child(lb)
 
 
+func _build_tactical_markers(base_r: float) -> void:
+	# 朝向正面箭头（车辆/炮楼/机枪）
+	var ak: MeshKit = MeshKit.new()
+	var tip: Vector3 = Vector3(0, 0.06, -base_r - 0.18)
+	var bl: Vector3 = Vector3(-0.11, 0.06, -base_r + 0.01)
+	var br: Vector3 = Vector3(0.11, 0.06, -base_r + 0.01)
+	ak.add_tri(tip, br, bl, Color.WHITE, Vector3.UP)
+	_facing_arrow = MeshInstance3D.new()
+	_facing_arrow.mesh = ak.commit()
+	_facing_arrow.material_override = MeshKit.emissive_material(Color(1.0, 0.85, 0.35) if faction == &"player" else Color(1.0, 0.38, 0.25), 1.4)
+	_facing_arrow.visible = false
+	add_child(_facing_arrow)
+	# 散兵坑沙袋环（entrenched）
+	var tk: MeshKit = MeshKit.new()
+	var bag_col: Color = Color(0.62, 0.52, 0.36)
+	for i: int in 10:
+		var a: float = TAU * float(i) / 10.0
+		var p: Vector3 = Vector3(cos(a), 0, sin(a)) * (base_r + 0.05)
+		tk.add_box(p + Vector3(0, 0.045, 0), Vector3(0.16, 0.09, 0.09), bag_col, -a + PI / 2.0)
+	_trench_ring = MeshInstance3D.new()
+	_trench_ring.mesh = tk.commit()
+	_trench_ring.material_override = MeshKit.vertex_material(0.92)
+	_trench_ring.visible = false
+	add_child(_trench_ring)
+	# 警戒伏击环（overwatch）
+	_ow_ring = MeshInstance3D.new()
+	var owm: TorusMesh = TorusMesh.new()
+	owm.inner_radius = base_r + 0.08
+	owm.outer_radius = base_r + 0.12
+	owm.rings = 24
+	owm.ring_segments = 4
+	_ow_ring.mesh = owm
+	_ow_ring.material_override = MeshKit.emissive_material(Color(1.0, 0.62, 0.12), 2.2)
+	_ow_ring.position = Vector3(0, 0.04, 0)
+	_ow_ring.visible = false
+	add_child(_ow_ring)
+
+
+func set_facing_dir_index(dir_idx: int, show_arrow: bool) -> void:
+	if _facing_arrow == null:
+		return
+	_facing_arrow.visible = show_arrow and not destroyed
+	if not show_arrow:
+		return
+	var d: Vector2i = HexLayout.DIRECTIONS[posmod(dir_idx, 6)]
+	var w: Vector3 = HexLayout.axial_to_world(d)
+	var yaw: float = atan2(-w.x, -w.z)
+	_facing_arrow.rotation.y = yaw
+	_body.rotation.y = yaw
+
+
+func set_entrenched(v: bool) -> void:
+	if _trench_ring:
+		_trench_ring.visible = v and not destroyed
+
+
+func set_overwatch(v: bool) -> void:
+	if _ow_ring:
+		_ow_ring.visible = v and not destroyed
+
+
+func anim_recoil(dir: Vector3, speed: float = 1.0) -> void:
+	if _body == null or dir.length_squared() < 1e-4:
+		return
+	var back: Vector3 = -dir.normalized() * 0.14
+	back.y = 0.0
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(_body, "position", back, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_body, "position", Vector3.ZERO, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func anim_hit_shake() -> void:
+	_flash_t = 0.45
+	_shake_t = 0.32
+
+
+func anim_melee_lunge(target_world: Vector3, speed: float = 1.0) -> void:
+	var orig: Vector3 = position
+	var mid: Vector3 = orig.lerp(target_world, 0.62) + Vector3(0, 0.22, 0)
+	var tw: Tween = create_tween()
+	tw.set_speed_scale(speed)
+	tw.tween_property(self, "position", mid, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "position", orig, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await tw.finished
+
+
 func _build_bar(base_r: float) -> void:
 	_bar_root = Node3D.new()
 	_bar_root.position = Vector3(0, 0.07, base_r + 0.04)
@@ -453,6 +545,12 @@ func mark_destroyed() -> void:
 		_flag_root.visible = false
 	if _bar_root:
 		_bar_root.visible = false
+	if _facing_arrow:
+		_facing_arrow.visible = false
+	if _trench_ring:
+		_trench_ring.visible = false
+	if _ow_ring:
+		_ow_ring.visible = false
 	_info.visible = false
 	_status.visible = false
 	for c: Node in get_children():
@@ -504,9 +602,17 @@ func _process(delta: float) -> void:
 		_mat.albedo_color = Color(1.0, 0.45, 0.35).lerp(Color.WHITE, 1.0 - k) if on else Color.WHITE
 		if _flash_t <= 0.0:
 			_mat.albedo_color = Color(0.22, 0.2, 0.18) if destroyed else Color.WHITE
+	if _shake_t > 0.0:
+		_shake_t = maxf(0.0, _shake_t - delta)
+		var amp: float = (_shake_t / 0.32) * 0.11
+		_body.position = Vector3(sin(_shake_t * 95.0) * amp, 0.0, cos(_shake_t * 80.0) * amp)
+		if _shake_t <= 0.0:
+			_body.position = Vector3.ZERO
 	if selected:
 		_sel_t += delta
 		_sel.scale = Vector3.ONE * (1.0 + 0.04 * sin(_sel_t * 5.0))
+	if _ow_ring and _ow_ring.visible:
+		_ow_ring.scale = Vector3.ONE * (1.0 + 0.05 * sin(Time.get_ticks_msec() * 0.006))
 
 
 static func short_name_for(full: String, template: String) -> String:

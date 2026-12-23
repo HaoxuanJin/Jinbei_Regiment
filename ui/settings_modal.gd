@@ -64,7 +64,7 @@ func _ready() -> void:
 	wm_row.add_child(_win)
 	vb.add_child(wm_row)
 	_skip_enemy = CheckBox.new()
-	_skip_enemy.text = "敌方行动时快速跳过 3D 掷骰"
+	_skip_enemy.text = "敌方行动时加速镜头过渡"
 	_skip_enemy.button_pressed = ViewSettings.skip_enemy_dice
 	vb.add_child(_skip_enemy)
 	vb.add_child(HSeparator.new())

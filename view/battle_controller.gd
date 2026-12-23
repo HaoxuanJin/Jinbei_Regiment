@@ -1,24 +1,14 @@
 class_name BattleController
 extends Node3D
-## 战斗主控制器：通过 BattleSim 公共 API 与事件队列驱动 3D 沙盘、棋子、骰盘、特效与中文 HUD。
-## 绝不直接修改 BattleState；在 sim 完整实现到位前若 sim 为空壳则回退本地预览数据，sim 到位后自动切实况。
+## M1.5 战斗主控制器：6 AP 统一池 + 纯 UoC2 战果预览与直出打击感 + 敌我射程/视线/火力网/路径预判/快捷键。
+## 绝不直接修改 BattleState；全部通过 BattleSim 公共 API 与事件队列驱动。
 
 const LEVEL_PATH: String = "res://data/levels/l01_convoy_ambush.json"
-const BAND_LABELS: Dictionary = {
-	&"miss": "未命中", &"suppress": "压制", &"hit": "命中", &"heavy": "重创", &"critical": "大成功",
-}
-const BAND_COLORS: Dictionary = {
-	&"miss": Color(0.75, 0.72, 0.65),
-	&"suppress": Color(0.95, 0.82, 0.35),
-	&"hit": Color(0.55, 0.92, 0.45),
-	&"heavy": Color(1.0, 0.58, 0.25),
-	&"critical": Color(1.0, 0.28, 0.2),
-}
+const ATTACK_ORDERS: Array[StringName] = [&"ambush", &"volley", &"mg_suppress", &"melee", &"feint"]
 
 var sim: BattleSim
 var level_data: Dictionary = {}
 var seed_value: int = 193909
-var preview_mode: bool = false
 
 var board: HexBoard
 var table_env: TableEnvironment
@@ -38,6 +28,8 @@ var legal_orders: Array[Dictionary] = []
 var reachable: Dictionary = {}
 var pending_target: StringName = &""
 var pending_order: StringName = &""
+var inspected_enemy: StringName = &""
+var show_threat_map: bool = false
 var hover_hex: Vector2i = Vector2i(-999, -999)
 var busy: bool = false
 var _skip_requested: bool = false
@@ -77,13 +69,17 @@ func _build_scene_nodes() -> void:
 	add_child(table_env)
 	cam_rig = CameraRig.new()
 	cam_rig.name = "CameraRig"
+	cam_rig.short_right_click.connect(_on_cancel_action)
 	add_child(cam_rig)
 	hud = BattleHUD.new()
 	hud.name = "BattleHUD"
 	add_child(hud)
 	hud.order_selected.connect(_on_order_selected)
+	hud.preview_order_switched.connect(_on_preview_order_switched)
 	hud.unit_tab_selected.connect(_on_unit_tab_selected)
 	hud.end_turn_pressed.connect(_on_end_turn_pressed)
+	hud.undo_pressed.connect(_on_undo_pressed)
+	hud.threat_toggled.connect(_on_threat_toggled)
 	hud.withdraw_all_confirmed.connect(_on_withdraw_all)
 	hud.attack_confirmed.connect(_on_attack_confirmed)
 	hud.attack_cancelled.connect(_on_attack_cancelled)
@@ -104,6 +100,7 @@ func start_battle(p_seed: int) -> void:
 	active_order = &""
 	pending_target = &""
 	pending_order = &""
+	inspected_enemy = &""
 	busy = false
 	_clear_pieces()
 	level_data = _load_json(LEVEL_PATH)
@@ -111,11 +108,7 @@ func start_battle(p_seed: int) -> void:
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(rng)
 	sim = BattleSim.create(level_data, ctx, seed_value)
 	var state: BattleState = sim.get_state()
-	preview_mode = state.units.is_empty()
-	if preview_mode:
-		_build_preview_board()
-	else:
-		_build_from_state(state)
+	_build_from_state(state)
 	var center: Vector3 = board.board_center()
 	var extent: Vector3 = board.board_extent()
 	for c: Node in table_env.get_children():
@@ -126,19 +119,16 @@ func start_battle(p_seed: int) -> void:
 	cam_rig.set_view(center + Vector3(-0.5, 0, 0.5), 0.0, 50.0, 20.5, true)
 	hud.settlement.visible = false
 	hud.preview_panel.hide_preview()
+	hud.hide_hover_bubble()
 	hud.log_rt.clear()
-	hud.push_log("[color=#f2bf52]【作战简报】%s[/color]" % String(level_data.get("name", "")))
-	hud.push_log(String(level_data.get("briefing", "")))
-	if not preview_mode:
-		hud.show_banner("第 1 回合 · 我方伏击行动", ViewSettings.COL_GOLD, 1.8)
-		var pids: Array[StringName] = sim.get_unit_ids(&"player")
-		if not pids.is_empty():
-			select_unit(pids[0])
-		else:
-			_refresh_hud()
+	hud.push_log("[color=#f2bf52]【作战简报】%s[/color]" % str(level_data.get("name", "")))
+	hud.push_log(str(level_data.get("briefing", "")))
+	hud.show_banner("第 1 回合 · 我方伏击行动", ViewSettings.COL_GOLD, 1.6)
+	var pids: Array[StringName] = sim.get_unit_ids(&"player")
+	if not pids.is_empty():
+		select_unit(pids[0])
 	else:
-		hud.push_log("[color=#c0a060]（当前为逻辑骨架预览模式，待 BattleSim 实装后自动切换完整实况）[/color]")
-		_refresh_preview_hud()
+		_refresh_hud()
 
 
 func _load_json(path: String) -> Dictionary:
@@ -164,9 +154,9 @@ func _build_from_state(state: BattleState) -> void:
 	var rows: Array = level_data.get("terrain", [])
 	board.extraction_open = state.extraction_open
 	board.build(rows, state.extraction_hexes)
-	# 若状态地形与关卡初始不同（如炮楼被毁），同步之
 	for h: Vector2i in state.terrain.keys():
-		board.set_terrain(h, String(state.terrain[h]))
+		board.set_terrain(h, str(state.terrain[h]))
+	board.sync_wrecks(state.wrecks)
 	for id: StringName in state.unit_order:
 		var u: UnitState = state.units[id]
 		if u.is_active():
@@ -179,90 +169,22 @@ func _build_from_state(state: BattleState) -> void:
 	_sync_all_pieces()
 
 
-func _build_preview_board() -> void:
-	var rows: Array = level_data.get("terrain", [])
-	var ext: Array[Vector2i] = []
-	for pt: Variant in level_data.get("extraction", []):
-		if pt is Array and (pt as Array).size() >= 2:
-			ext.append(HexLayout.offset_to_axial(int(pt[0]), int(pt[1])))
-	board.extraction_open = false
-	board.build(rows, ext)
-	var units_cfg: Dictionary = _load_json("res://data/units.json")
-	var roster: Variant = JSON.parse_string(FileAccess.open("res://data/roster_default.json", FileAccess.READ).get_as_text())
-	var deploy: Array = level_data.get("player_deploy", [])
-	if roster is Array:
-		for i: int in mini((roster as Array).size(), deploy.size()):
-			var r: Dictionary = roster[i]
-			var dp: Array = deploy[i]
-			var h: Vector2i = HexLayout.offset_to_axial(int(dp[0]), int(dp[1]))
-			var tpl: Dictionary = units_cfg.get(String(r.get("template", "")), {})
-			var vh: Dictionary = tpl.get("view", {})
-			var p: Piece = Piece.new()
-			p.start_strength = int(r.get("strength", 80))
-			p.setup(StringName(r["id"]), &"player", String(vh.get("piece", "infantry")), String(r["name"]), Piece.short_name_for(String(r["name"]), String(r["template"])))
-			p.hex = h
-			p.position = board.hex_top(h)
-			p.set_info(p.start_strength, 0, false, false, true)
-			p.face_dir(Vector3(0, 0, 1))
-			_pieces_root.add_child(p)
-			unit_pieces[p.unit_id] = p
-	for e: Variant in level_data.get("enemies", []):
-		if e is Dictionary:
-			var ed: Dictionary = e
-			var at: Array = ed["at"]
-			var h: Vector2i = HexLayout.offset_to_axial(int(at[0]), int(at[1]))
-			var tpl: Dictionary = units_cfg.get(String(ed["template"]), {})
-			var vh: Dictionary = tpl.get("view", {})
-			var p: Piece = Piece.new()
-			p.start_strength = int(tpl.get("strength", 20))
-			p.setup(StringName(ed["id"]), &"enemy", String(vh.get("piece", "jp_infantry")), String(tpl.get("name", ed["id"])), Piece.short_name_for(String(tpl.get("name", "")), String(ed["template"])), String(vh.get("cargo", "")))
-			p.hex = h
-			p.position = board.hex_top(h)
-			p.set_info(p.start_strength, 0, false, false, false)
-			p.face_dir(Vector3(1, 0, 0))
-			_pieces_root.add_child(p)
-			unit_pieces[p.unit_id] = p
-	var items_cfg: Dictionary = _load_json("res://data/items.json")
-	for l: Variant in level_data.get("loot", []):
-		if l is Dictionary:
-			var ld: Dictionary = l
-			var at: Array = ld["at"]
-			var h: Vector2i = HexLayout.offset_to_axial(int(at[0]), int(at[1]))
-			var it: Dictionary = items_cfg.get(String(ld["item"]), {})
-			var vh: Dictionary = it.get("view", {})
-			var p: Piece = Piece.new()
-			p.setup(StringName("loot_" + String(ld["item"])), &"neutral", String(vh.get("piece", "crate")), String(it.get("name", ld["item"])), String(it.get("name", "")), "", true)
-			p.hex = h
-			p.position = board.hex_top(h)
-			_pieces_root.add_child(p)
-			asset_pieces[p.unit_id] = p
-
-
-func _refresh_preview_hud() -> void:
-	var fake: BattleState = BattleState.new()
-	fake.current_round = 1
-	fake.turn_limit = int(level_data.get("turn_limit", 14))
-	for o: Variant in level_data.get("objectives", []):
-		if o is Dictionary:
-			var od: Dictionary = o
-			fake.objectives[StringName(od["id"])] = {"id": od["id"], "label": od["label"], "type": StringName(od.get("kind", "secondary")), "state": &"active"}
-	hud.refresh_state(fake, &"", false)
-	hud.set_tip("沙盘预览模式 — 右键拖动平移 / 滚轮缩放 / Q E 旋转")
-
-
 func _spawn_unit_piece(u: UnitState, state: BattleState) -> Piece:
 	if unit_pieces.has(u.id):
 		return unit_pieces[u.id]
 	var tpl: Dictionary = state.unit_templates.get(String(u.template), {})
 	var vh: Dictionary = tpl.get("view", {})
 	var kind: String = Piece.kind_for(String(u.template), u.tags, vh)
-	var cargo: String = String(vh.get("cargo", ""))
+	var cargo: String = str(vh.get("cargo", ""))
 	var p: Piece = Piece.new()
 	p.start_strength = maxi(1, u.start_strength)
 	p.setup(u.id, u.faction, kind, u.name, Piece.short_name_for(u.name, String(u.template)), cargo, false)
 	p.hex = u.hex
 	p.position = board.hex_top(u.hex)
-	p.face_dir(Vector3(0, 0, 1) if u.faction == &"player" else Vector3(1, 0, 0))
+	if u.has_facing:
+		p.set_facing_dir_index(u.facing, true)
+	else:
+		p.face_dir(Vector3(0, 0, 1) if u.faction == &"player" else Vector3(1, 0, 0))
 	_pieces_root.add_child(p)
 	unit_pieces[u.id] = p
 	return p
@@ -271,7 +193,7 @@ func _spawn_unit_piece(u: UnitState, state: BattleState) -> Piece:
 func _spawn_asset_piece(aid: StringName, a: Dictionary) -> Piece:
 	if asset_pieces.has(aid):
 		return asset_pieces[aid]
-	var kind_key: String = String(a.get("kind", "crate"))
+	var kind_key: String = str(a.get("kind", "crate"))
 	var piece_kind: String = "crate"
 	match kind_key:
 		"type92_gun":
@@ -285,7 +207,7 @@ func _spawn_asset_piece(aid: StringName, a: Dictionary) -> Piece:
 		"medicine":
 			piece_kind = "medkit"
 	var p: Piece = Piece.new()
-	p.setup(aid, &"neutral", piece_kind, String(a.get("name", kind_key)), String(a.get("name", kind_key)), "", true)
+	p.setup(aid, &"neutral", piece_kind, str(a.get("name", kind_key)), str(a.get("name", kind_key)), "", true)
 	var h: Vector2i = a.get("hex", Vector2i.ZERO)
 	p.hex = h
 	p.position = _asset_world_pos(aid, a)
@@ -301,7 +223,6 @@ func _asset_world_pos(aid: StringName, a: Dictionary) -> Vector3:
 	if carrier != &"" and unit_pieces.has(carrier):
 		var up: Piece = unit_pieces[carrier]
 		return up.position - up.get_facing() * 0.48
-	# 避开同格单位中心
 	var state: BattleState = sim.get_state()
 	if state.unit_at(h) != null:
 		return base + Vector3(0.32, 0.0, 0.28)
@@ -313,6 +234,7 @@ func _asset_world_pos(aid: StringName, a: Dictionary) -> Vector3:
 
 func _sync_all_pieces() -> void:
 	var state: BattleState = sim.get_state()
+	board.sync_wrecks(state.wrecks)
 	for id: StringName in state.unit_order:
 		var u: UnitState = state.units[id]
 		if u.is_active():
@@ -320,7 +242,16 @@ func _sync_all_pieces() -> void:
 			p.hex = u.hex
 			p.position = board.hex_top(u.hex)
 			p.visible = true
-			p.set_info(u.strength, u.suppression, u.pinned, u.is_dragging(), (not u.has_fired) and u.faction == &"player" and state.is_concealing(u.hex))
+			if u.has_facing:
+				p.set_facing_dir_index(u.facing, true)
+			p.set_entrenched(u.entrenched)
+			p.set_overwatch(u.overwatch)
+			var extra_arr: Array[String] = []
+			if u.overwatch:
+				extra_arr.append("【警戒】")
+			if u.entrenched:
+				extra_arr.append("散兵坑")
+			p.set_info(u.strength, u.suppression, u.pinned, u.is_dragging(), (not u.has_fired) and u.faction == &"player" and state.is_concealing(u.hex), " ".join(extra_arr))
 			p.set_selected(id == selected_unit)
 		elif unit_pieces.has(id):
 			var p2: Piece = unit_pieces[id]
@@ -368,10 +299,10 @@ func _remove_drag_line(aid: StringName) -> void:
 		drag_lines.erase(aid)
 
 
-# ------------------------------------------------------------ 输入与拾取
+# ------------------------------------------------------------ 输入、快捷键与拾取
 
 func _unhandled_input(event: InputEvent) -> void:
-	if preview_mode or hud.settings_modal.visible or hud.settlement.visible:
+	if hud.settings_modal.visible or hud.settlement.visible:
 		return
 	if event.is_action_pressed(&"skip_anim") and busy:
 		_on_skip_pressed()
@@ -379,26 +310,75 @@ func _unhandled_input(event: InputEvent) -> void:
 	if busy:
 		return
 	if event.is_action_pressed(&"cancel"):
-		if pending_target != &"":
-			_on_attack_cancelled()
-		elif active_order != &"":
-			active_order = &""
-			_refresh_highlights()
-			_refresh_hud()
-		else:
-			select_unit(&"")
+		_on_cancel_action()
 		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo:
+			match ke.physical_keycode:
+				KEY_TAB:
+					_cycle_next_unit()
+					get_viewport().set_input_as_handled()
+					return
+				KEY_V:
+					hud.btn_threat.button_pressed = not hud.btn_threat.button_pressed
+					get_viewport().set_input_as_handled()
+					return
+				KEY_Z:
+					_on_undo_pressed()
+					get_viewport().set_input_as_handled()
+					return
+				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+					var slot: int = ke.physical_keycode - KEY_1 + 1
+					var oid: StringName = hud.hotkey_order(slot)
+					if oid != &"":
+						_on_order_selected(oid)
+						get_viewport().set_input_as_handled()
+						return
 	if event is InputEventMouseMotion:
 		var picked: Dictionary = _pick_under_mouse()
 		var h: Vector2i = picked.get("hex", Vector2i(-999, -999))
 		if h != hover_hex:
 			hover_hex = h
 			board.set_hover(h, board.has_hex(h))
-			_update_hover_tip(picked)
+			_on_hover_changed(picked)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			_handle_left_click()
+
+
+func _on_cancel_action() -> void:
+	if pending_target != &"":
+		_on_attack_cancelled()
+	elif inspected_enemy != &"":
+		inspected_enemy = &""
+		_refresh_highlights()
+	elif active_order != &"" and active_order != &"move":
+		active_order = &"move" if not _find_legal_order(&"move").is_empty() else &""
+		_refresh_highlights()
+		_refresh_hud()
+	else:
+		select_unit(&"")
+
+
+func _cycle_next_unit() -> void:
+	var pids: Array[StringName] = sim.get_unit_ids(&"player")
+	if pids.is_empty():
+		return
+	var state: BattleState = sim.get_state()
+	var with_ap: Array[StringName] = []
+	for uid: StringName in pids:
+		var u: UnitState = state.get_unit(uid)
+		if u != null and u.ap >= 0.5:
+			with_ap.append(uid)
+	var pool: Array[StringName] = with_ap if not with_ap.is_empty() else pids
+	var idx: int = pool.find(selected_unit)
+	var next_id: StringName = pool[(idx + 1) % pool.size()]
+	Sfx.play(&"ui_select")
+	select_unit(next_id)
+	if unit_pieces.has(next_id):
+		cam_rig.look_at_point((unit_pieces[next_id] as Piece).position)
 
 
 func _pick_under_mouse() -> Dictionary:
@@ -409,7 +389,6 @@ func _pick_under_mouse() -> Dictionary:
 	var origin: Vector3 = cam.project_ray_origin(mp)
 	var dir: Vector3 = cam.project_ray_normal(mp)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	# 先测棋子层(2)
 	var q_unit: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + dir * 120.0, 2)
 	var r_unit: Dictionary = space.intersect_ray(q_unit)
 	if not r_unit.is_empty():
@@ -419,7 +398,6 @@ func _pick_under_mouse() -> Dictionary:
 			var u: UnitState = sim.get_state().get_unit(uid)
 			if u != null and u.is_active():
 				return {"unit_id": uid, "hex": u.hex}
-	# 再测地形层(1)
 	var q_hex: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + dir * 120.0, 1)
 	var r_hex: Dictionary = space.intersect_ray(q_hex)
 	if not r_hex.is_empty():
@@ -431,21 +409,124 @@ func _pick_under_mouse() -> Dictionary:
 	return {}
 
 
-func _update_hover_tip(picked: Dictionary) -> void:
+func _on_hover_changed(picked: Dictionary) -> void:
+	board.clear_highlights("path")
+	hud.hide_hover_bubble()
 	if not picked.has("hex"):
+		if inspected_enemy != &"":
+			inspected_enemy = &""
+			_refresh_enemy_overlay()
 		return
 	var h: Vector2i = picked["hex"]
 	var state: BattleState = sim.get_state()
 	if not state.in_bounds(h):
 		return
-	var info: String = "%s（掩护 %d）" % [state.terrain_name(h), state.cover_at(h)]
+	var uid: StringName = picked.get("unit_id", &"")
+	var mp: Vector2 = get_viewport().get_mouse_position()
+	# 1) 悬停敌方单位：高亮该敌人的真实有效射界 + 警戒区；若已选我方且在射程内显示轻量 UoC2 预判条
+	if uid != &"":
+		var eu: UnitState = state.get_unit(uid)
+		if eu != null and eu.faction == &"enemy" and eu.is_active():
+			if inspected_enemy != uid:
+				inspected_enemy = uid
+				_refresh_enemy_overlay()
+			var bubble: String = _build_enemy_hover_bubble(eu)
+			if bubble != "":
+				hud.show_hover_bubble(mp, bubble)
+			hud.set_tip("%s（兵力 %d | 压制 %d/10）— 左键直接开火预览" % [eu.name, eu.strength, eu.suppression])
+			return
+	if inspected_enemy != &"":
+		inspected_enemy = &""
+		_refresh_enemy_overlay()
+	# 2) 悬停蓝色可达格：绘制折线路径 + AP 消耗 + 落点战术气泡
+	if active_order == &"move" and selected_unit != &"" and reachable.has(h):
+		var path: Array[Vector2i] = sim.get_move_path(selected_unit, h)
+		if path.size() >= 2:
+			board.show_path(path)
+		var bubble2: String = _build_move_hover_bubble(h)
+		hud.show_hover_bubble(mp, bubble2)
+		var cost: float = float(reachable[h])
+		var su: UnitState = state.get_unit(selected_unit)
+		var rem: float = maxf(0.0, su.ap - cost) if su != null else 0.0
+		hud.set_tip("%s（掩护 %d）— 移动消耗 %s AP，剩余 %s AP" % [state.terrain_name(h), state.cover_at(h), UnitCard.fmt_ap(cost), UnitCard.fmt_ap(rem)])
+		return
+	# 3) 攻击模式下悬停被视线阻挡的格
+	if active_order in ATTACK_ORDERS and selected_unit != &"":
+		var info: Dictionary = sim.get_attack_range_info(selected_unit, active_order)
+		var blocked: Array = info.get("in_range_blocked", [])
+		if blocked.has(h):
+			hud.set_tip("视线受阻：该格被高粱地/村院或砖石炮楼遮挡")
+			return
+	var base_info: String = "%s（掩护 %d）" % [state.terrain_name(h), state.cover_at(h)]
+	if state.has_wreck(h):
+		base_info += " [车辆残骸 -1 掩护]"
 	if state.is_concealing(h):
-		info += " [隐蔽]"
+		base_info += " [隐蔽]"
 	if state.is_extraction_hex(h):
-		info += " [撤离区]"
-	if active_order == &"move" and reachable.has(h):
-		info += " — 左键移动（消耗 %.1f MP）" % float(reachable[h])
-	hud.set_tip(info)
+		base_info += " [撤离区]"
+	hud.set_tip(base_info)
+
+
+func _build_enemy_hover_bubble(eu: UnitState) -> String:
+	if selected_unit == &"":
+		return ""
+	var best_order: StringName = _pick_default_attack_order(selected_unit, eu.id)
+	if best_order == &"":
+		return ""
+	var pv: AttackPreview = sim.preview_attack(selected_unit, best_order, eu.id)
+	if not pv.valid:
+		return ""
+	var olabel: String = str(BattleHUD.ORDER_NAMES.get(best_order, String(best_order)))
+	var tags: Array[String] = []
+	if pv.shatter_risk:
+		tags.append("[color=#ff4433]围歼！[/color]")
+	elif pv.retreat_likely:
+		tags.append("[color=#ffaa44]击退[/color]")
+	if pv.bugle_likely:
+		tags.append("[color=#f2bf52]冲锋号![/color]")
+	if pv.will_break_overwatch:
+		tags.append("[color=#80d8ff]破警戒[/color]")
+	var t_str: String = ("  " + " ".join(tags)) if not tags.is_empty() else ""
+	return "[color=#f2bf52]%s[/color] (%sAP)  预计 [b]-%d~%d[/b] 兵力 | +%d 压%s\n[color=#a89880]左键点击展开详细战果并切换指令[/color]" % [
+		olabel, UnitCard.fmt_ap(pv.ap_cost), pv.expected_damage_min, pv.expected_damage_max, pv.expected_suppression, t_str
+	]
+
+
+func _build_move_hover_bubble(h: Vector2i) -> String:
+	var state: BattleState = sim.get_state()
+	var su: UnitState = state.get_unit(selected_unit)
+	if su == null:
+		return ""
+	var cost: float = float(reachable.get(h, 0.0))
+	var rem: float = maxf(0.0, su.ap - cost)
+	var cov: int = state.cover_at(h) + (-1 if state.has_wreck(h) else 0)
+	var lines: Array[String] = []
+	lines.append("[color=#f2bf52]%s[/color]  掩护 %d%s" % [state.terrain_name(h), cov, "  [隐蔽]" if state.is_concealing(h) else ""])
+	lines.append("消耗 [b]%s AP[/b]  →  剩余 [b]%s AP[/b]" % [UnitCard.fmt_ap(cost), UnitCard.fmt_ap(rem)])
+	var warns: Array[String] = []
+	if state.is_in_enemy_zoc(&"player", h):
+		warns.append("[color=#ff9933]进入敌 ZOC（须停步）[/color]")
+	var threat: Dictionary = sim.get_enemy_threat_map()
+	var th_n: int = int(threat.get(h, 0))
+	if th_n >= 2:
+		warns.append("[color=#ff4433]敌 %d 路交叉火力！[/color]" % th_n)
+	elif th_n == 1:
+		warns.append("[color=#ff7755]敌 1 队射界内[/color]")
+	if not warns.is_empty():
+		lines.append("  ".join(warns))
+	# 到达后可射界内敌军数 & 夹击数
+	var atk_r: int = 5 if su.has_tag(&"mg") else 3
+	var in_r: int = 0
+	var flank_n: int = 0
+	for eu: UnitState in state.active_units(&"enemy"):
+		var d: int = HexUtil.distance(h, eu.hex)
+		if d <= atk_r and sim.has_los(h, eu.hex):
+			in_r += 1
+		if d == 1:
+			flank_n += 1
+	if in_r > 0 or flank_n > 0:
+		lines.append("[color=#80d870]落点射界内敌军 %d 队%s[/color]" % [in_r, ("（贴身夹击 %d）" % flank_n) if flank_n > 0 else ""])
+	return "\n".join(lines)
 
 
 func _handle_left_click() -> void:
@@ -455,8 +536,8 @@ func _handle_left_click() -> void:
 	var state: BattleState = sim.get_state()
 	var clicked_uid: StringName = picked.get("unit_id", &"")
 	var clicked_hex: Vector2i = picked.get("hex", Vector2i(-999, -999))
-	# 若当前处于攻击指令待选目标状态
-	if active_order in [&"feint", &"volley", &"mg_suppress", &"ambush", &"melee"] and selected_unit != &"":
+	# 1) 若处于特定攻击指令选目标状态
+	if active_order in ATTACK_ORDERS and selected_unit != &"":
 		var entry: Dictionary = _find_legal_order(active_order)
 		var target_ids: Array = entry.get("target_ids", [])
 		var target_hexes: Array = entry.get("valid_targets", [])
@@ -470,7 +551,14 @@ func _handle_left_click() -> void:
 		if tid != &"":
 			_open_attack_preview(selected_unit, active_order, tid)
 			return
-	# 若处于挂钩拖拽选资产状态
+	# 2) 若处于破坏公路选格状态
+	if active_order == &"sabotage_road" and selected_unit != &"":
+		var es: Dictionary = _find_legal_order(&"sabotage_road")
+		var vhexes: Array = es.get("valid_targets", [])
+		if vhexes.has(clicked_hex):
+			_execute_cmd({"type": "sabotage_road", "unit": selected_unit, "hex": clicked_hex})
+			return
+	# 3) 若处于挂钩拖拽选资产状态
 	if active_order == &"drag_attach" and selected_unit != &"":
 		var entry2: Dictionary = _find_legal_order(&"drag_attach")
 		var valid_hexes: Array = entry2.get("valid_targets", [])
@@ -479,21 +567,49 @@ func _handle_left_click() -> void:
 		if idx2 >= 0 and idx2 < asset_ids.size():
 			_execute_cmd({"type": "drag_attach", "unit": selected_unit, "asset": asset_ids[idx2]})
 			return
-	# 若处于移动模式且点中可达格
-	if active_order == &"move" and selected_unit != &"" and reachable.has(clicked_hex):
-		_execute_cmd({"type": "move", "unit": selected_unit, "to": clicked_hex})
-		return
-	# 选中我方单位，或查看敌方单位卡片
+	# 4) 选中我方单位时，直接左键点射程内敌人 → 自动挑默认最优攻击指令开 UoC2 预览
 	if clicked_uid != &"":
 		var u: UnitState = state.get_unit(clicked_uid)
 		if u != null and u.faction == &"player":
 			Sfx.play(&"ui_select")
 			select_unit(clicked_uid)
 			return
-		elif u != null:
-			# 若当前选中了我方单位且该敌人在默认攻击射程内，直接预览第一个合法攻击？否则先显示敌方卡
+		elif u != null and u.faction == &"enemy":
+			if selected_unit != &"":
+				var def_order: StringName = _pick_default_attack_order(selected_unit, clicked_uid)
+				if def_order != &"":
+					active_order = def_order
+					_refresh_highlights()
+					_refresh_hud()
+					_open_attack_preview(selected_unit, def_order, clicked_uid)
+					return
+			inspected_enemy = clicked_uid
+			_refresh_enemy_overlay()
 			hud.unit_card.show_unit(u, state.terrain_name(u.hex), state.cover_at(u.hex))
 			return
+	# 5) 移动模式且点中可达格
+	if active_order == &"move" and selected_unit != &"" and reachable.has(clicked_hex):
+		_execute_cmd({"type": "move", "unit": selected_unit, "to": clicked_hex})
+		return
+
+
+func _pick_default_attack_order(uid: StringName, tid: StringName) -> StringName:
+	for oid: StringName in ATTACK_ORDERS:
+		var e: Dictionary = _find_legal_order(oid)
+		if not e.is_empty():
+			var tids: Array = e.get("target_ids", [])
+			if tids.has(tid):
+				return oid
+	return &""
+
+
+func _available_orders_for_target(tid: StringName) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for oid: StringName in ATTACK_ORDERS:
+		var e: Dictionary = _find_legal_order(oid)
+		if not e.is_empty() and (e.get("target_ids", []) as Array).has(tid):
+			out.append({"order": oid, "label": str(BattleHUD.ORDER_NAMES.get(oid, String(oid)))})
+	return out
 
 
 # ------------------------------------------------------------ 选中 / 指令 / 高亮
@@ -504,6 +620,8 @@ func select_unit(uid: StringName) -> void:
 	pending_target = &""
 	pending_order = &""
 	hud.preview_panel.hide_preview()
+	hud.hide_hover_bubble()
+	board.clear_highlights("path")
 	var state: BattleState = sim.get_state()
 	for id: StringName in unit_pieces.keys():
 		(unit_pieces[id] as Piece).set_selected(id == uid)
@@ -517,17 +635,16 @@ func select_unit(uid: StringName) -> void:
 	var u: UnitState = state.get_unit(uid)
 	legal_orders = sim.get_legal_orders(uid)
 	reachable = sim.get_reachable(uid)
-	# 默认激活 move（若合法）
 	if not _find_legal_order(&"move").is_empty():
 		active_order = &"move"
 	var aname: String = ""
 	if u.is_dragging():
-		aname = String(state.get_asset(u.dragging).get("name", ""))
+		aname = str(state.get_asset(u.dragging).get("name", ""))
 	hud.unit_card.show_unit(u, state.terrain_name(u.hex), state.cover_at(u.hex), aname)
 	_refresh_highlights()
 	_refresh_hud()
 	if active_order == &"move":
-		hud.set_tip("蓝色为可达格，橙色虚线为敌方控制区(ZOC)；点击蓝格移动，或选择下方指令")
+		hud.set_tip("蓝格移动，淡青框为射程；直接左键点射程内敌人可开火预览 | Tab 切单位 | V 火力网")
 
 
 func _find_legal_order(oid: StringName) -> Dictionary:
@@ -551,9 +668,16 @@ func _on_order_selected(oid: StringName) -> void:
 	pending_target = &""
 	pending_order = &""
 	hud.preview_panel.hide_preview()
+	board.clear_highlights("path")
 	match oid:
 		&"hold":
 			_execute_cmd({"type": "hold", "unit": selected_unit})
+			return
+		&"overwatch":
+			_execute_cmd({"type": "overwatch", "unit": selected_unit})
+			return
+		&"entrench":
+			_execute_cmd({"type": "entrench", "unit": selected_unit})
 			return
 		&"extract":
 			_execute_cmd({"type": "extract", "unit": selected_unit})
@@ -561,6 +685,14 @@ func _on_order_selected(oid: StringName) -> void:
 		&"drag_release":
 			_execute_cmd({"type": "drag_release", "unit": selected_unit})
 			return
+		&"sabotage_road":
+			var es: Dictionary = _find_legal_order(&"sabotage_road")
+			var vh: Array = es.get("valid_targets", [])
+			if vh.size() == 1:
+				_execute_cmd({"type": "sabotage_road", "unit": selected_unit, "hex": vh[0]})
+				return
+			active_order = oid
+			hud.set_tip("点击黄框高亮的公路格执行破坏公路（车辆不可通行）")
 		&"drag_attach":
 			var entry: Dictionary = _find_legal_order(&"drag_attach")
 			var aids: Array = entry.get("asset_ids", [])
@@ -572,9 +704,9 @@ func _on_order_selected(oid: StringName) -> void:
 		_:
 			active_order = oid
 			if oid == &"move":
-				hud.set_tip("点击蓝色高亮格移动（进入敌方 ZOC 须停下）")
+				hud.set_tip("悬停蓝格查看折线路径与 AP 消耗；左键移动（进入敌 ZOC 须停步）")
 			else:
-				hud.set_tip("点击红色高亮的敌军目标预览 2d6 骰盘")
+				hud.set_tip("红框有视线、灰虚线被阻挡；点击亮红敌军目标展开战果预览")
 	_refresh_highlights()
 	_refresh_hud()
 
@@ -586,8 +718,19 @@ func _open_attack_preview(uid: StringName, order_id: StringName, tid: StringName
 	var state: BattleState = sim.get_state()
 	var att: UnitState = state.get_unit(uid)
 	var tgt: UnitState = state.get_unit(tid)
-	var olabel: String = String(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
-	hud.preview_panel.show_preview(olabel, att.name if att else String(uid), tgt.name if tgt else String(tid), preview)
+	var olabel: String = str(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
+	var avail: Array[Dictionary] = _available_orders_for_target(tid)
+	hud.preview_panel.show_preview(olabel, att.name if att else String(uid), tgt.name if tgt else String(tid), preview, avail, order_id)
+
+
+func _on_preview_order_switched(oid: StringName) -> void:
+	if selected_unit == &"" or pending_target == &"":
+		return
+	Sfx.play(&"ui_click")
+	active_order = oid
+	_refresh_highlights()
+	_refresh_hud()
+	_open_attack_preview(selected_unit, oid, pending_target)
 
 
 func _on_attack_confirmed() -> void:
@@ -595,6 +738,7 @@ func _on_attack_confirmed() -> void:
 		return
 	var cmd: Dictionary = {"type": "attack", "unit": selected_unit, "order": pending_order, "target": pending_target}
 	hud.preview_panel.hide_preview()
+	hud.hide_hover_bubble()
 	pending_target = &""
 	pending_order = &""
 	_execute_cmd(cmd)
@@ -606,58 +750,126 @@ func _on_attack_cancelled() -> void:
 	pending_order = &""
 
 
+func _on_undo_pressed() -> void:
+	if busy or not sim.can_undo_move():
+		return
+	Sfx.play(&"ui_click")
+	var events: Array[Dictionary] = sim.undo_last_move()
+	_play_events(events)
+
+
+func _on_threat_toggled(on: bool) -> void:
+	show_threat_map = on
+	Sfx.play(&"ui_click")
+	_refresh_highlights()
+
+
 func _on_end_turn_pressed() -> void:
-	if busy or preview_mode:
+	if busy:
 		return
 	Sfx.play(&"ui_click")
 	hud.preview_panel.hide_preview()
+	hud.hide_hover_bubble()
 	select_unit(&"")
 	var events: Array[Dictionary] = sim.end_player_phase()
 	_play_events(events)
 
 
 func _on_withdraw_all() -> void:
-	if busy or preview_mode:
+	if busy:
 		return
 	_execute_cmd({"type": "withdraw_all"})
 
 
 func _on_skip_pressed() -> void:
 	_skip_requested = true
-	hud.dice_tray.skip()
 
 
 func _refresh_highlights() -> void:
 	board.clear_highlights()
-	if preview_mode or sim == null:
+	if sim == null:
 		return
 	var state: BattleState = sim.get_state()
-	# 增援预警入口高亮
+	# 1) 敌方火力网热力层（V 开关）
+	if show_threat_map:
+		var tmap: Dictionary = sim.get_enemy_threat_map()
+		var t1: Array[Vector2i] = []
+		var t2: Array[Vector2i] = []
+		for h: Variant in tmap.keys():
+			var cnt: int = int(tmap[h])
+			if cnt >= 2:
+				t2.append(h)
+			elif cnt == 1:
+				t1.append(h)
+		if not t1.is_empty():
+			board.show_hexes("threat_1", t1, "fill", 0.024)
+		if not t2.is_empty():
+			board.show_hexes("threat_2", t2, "fill", 0.026)
+	# 2) 增援预警入口
 	if bool(state.reinforcement.get("warned", false)) and not bool(state.reinforcement.get("arrived", false)):
 		var entry: Array = state.reinforcement.get("entry", [])
 		if not entry.is_empty():
 			board.show_hexes("warn", entry, "fill", 0.04)
+	# 3) 单个敌方射界/警戒区（悬停/点击敌方时）
+	_refresh_enemy_overlay()
 	if selected_unit == &"":
 		return
-	# 敌方 ZOC（橙色虚线）
+	# 4) 敌方 ZOC（橙色虚线）
 	var zoc: Dictionary = state.zoc_hexes_against(&"player")
 	if not zoc.is_empty():
 		board.show_hexes("zoc", zoc.keys(), "dash", 0.036)
 	if active_order == &"move":
 		board.show_hexes("reach", reachable.keys(), "fill", 0.032)
+		# 默认武器最大射程淡青外框
+		var su: UnitState = state.get_unit(selected_unit)
+		if su != null:
+			var def_o: StringName = &"mg_suppress" if su.has_tag(&"mg") else &"volley"
+			var rinfo: Dictionary = sim.get_attack_range_info(selected_unit, def_o)
+			var los_hexes: Array = rinfo.get("in_range_los", [])
+			if not los_hexes.is_empty():
+				board.show_hexes("range_los", los_hexes, "ring", 0.034)
 	elif active_order == &"drag_attach":
 		var e: Dictionary = _find_legal_order(&"drag_attach")
 		board.show_hexes("drag", e.get("valid_targets", []), "fill", 0.04)
-	elif active_order in [&"feint", &"volley", &"mg_suppress", &"ambush", &"melee"]:
+	elif active_order == &"sabotage_road":
+		var es: Dictionary = _find_legal_order(&"sabotage_road")
+		board.show_hexes("sabotage", es.get("valid_targets", []), "fill", 0.04)
+	elif active_order in ATTACK_ORDERS:
+		var rinfo2: Dictionary = sim.get_attack_range_info(selected_unit, active_order)
+		var los_h: Array = rinfo2.get("in_range_los", [])
+		var blk_h: Array = rinfo2.get("in_range_blocked", [])
+		if not los_h.is_empty():
+			board.show_hexes("range_atk", los_h, "ring", 0.035)
+		if not blk_h.is_empty():
+			board.show_hexes("range_blocked", blk_h, "dash", 0.034)
 		var e2: Dictionary = _find_legal_order(active_order)
-		board.show_hexes("attack", e2.get("valid_targets", []), "fill", 0.042)
+		board.show_hexes("attack", e2.get("valid_targets", []), "fill", 0.044)
+
+
+func _refresh_enemy_overlay() -> void:
+	board.clear_highlights("enemy_range")
+	board.clear_highlights("overwatch_zone")
+	if inspected_enemy == &"" or sim == null:
+		return
+	var eu: UnitState = sim.get_state().get_unit(inspected_enemy)
+	if eu == null or not eu.is_active():
+		return
+	var o: StringName = &"mg_suppress" if eu.has_tag(&"mg") else (&"grenadier" if eu.has_tag(&"grenadier") else &"volley")
+	if not eu.orders.has(o) and not eu.orders.is_empty():
+		o = eu.orders[0]
+	var rinfo: Dictionary = sim.get_attack_range_info(inspected_enemy, o)
+	var los_h: Array = rinfo.get("in_range_los", [])
+	if not los_h.is_empty():
+		board.show_hexes("enemy_range", los_h, "fill", 0.028)
+		if eu.overwatch:
+			board.show_hexes("overwatch_zone", los_h, "ring", 0.042)
 
 
 func _refresh_hud() -> void:
-	if sim == null or preview_mode:
+	if sim == null:
 		return
 	var state: BattleState = sim.get_state()
-	hud.refresh_state(state, selected_unit, busy)
+	hud.refresh_state(state, selected_unit, busy, sim.can_undo_move())
 	var u_orders: Array[StringName] = []
 	if selected_unit != &"":
 		var su: UnitState = state.get_unit(selected_unit)
@@ -667,13 +879,13 @@ func _refresh_hud() -> void:
 	if selected_unit != &"":
 		var u: UnitState = state.get_unit(selected_unit)
 		if u != null and u.is_active():
-			var aname: String = String(state.get_asset(u.dragging).get("name", "")) if u.is_dragging() else ""
+			var aname: String = str(state.get_asset(u.dragging).get("name", "")) if u.is_dragging() else ""
 			hud.unit_card.show_unit(u, state.terrain_name(u.hex), state.cover_at(u.hex), aname)
 		else:
 			hud.unit_card.visible = false
 
 
-# ------------------------------------------------------------ 执行与事件播放
+# ------------------------------------------------------------ 执行与事件播放（无 3D 骰子，强打击感）
 
 func _execute_cmd(cmd: Dictionary) -> void:
 	if busy:
@@ -685,6 +897,8 @@ func _execute_cmd(cmd: Dictionary) -> void:
 func _play_events(events: Array[Dictionary]) -> void:
 	busy = true
 	_skip_requested = false
+	hud.hide_hover_bubble()
+	board.clear_highlights("path")
 	_refresh_hud()
 	for ev: Dictionary in events:
 		await _play_one_event(ev)
@@ -695,7 +909,6 @@ func _play_events(events: Array[Dictionary]) -> void:
 	if sim.is_over():
 		_show_settlement()
 		return
-	# 保持当前单位选中（若仍活跃）
 	if selected_unit != &"":
 		var u: UnitState = state.get_unit(selected_unit)
 		if u != null and u.is_active():
@@ -713,17 +926,23 @@ func _wait(sec: float) -> void:
 	await get_tree().create_timer(sec / maxf(ViewSettings.anim_speed, 0.1)).timeout
 
 
+func _hitstop(ms: int) -> void:
+	if _skip_requested:
+		return
+	await get_tree().create_timer(float(ms) / 1000.0).timeout
+
+
 func _unit_name(uid: StringName) -> String:
 	var u: UnitState = sim.get_state().get_unit(uid)
 	return u.name if u != null else String(uid)
 
 
 func _play_one_event(ev: Dictionary) -> void:
-	var t: String = String(ev.get("type", ""))
+	var t: String = str(ev.get("type", ""))
 	var state: BattleState = sim.get_state()
 	match t:
 		"command_rejected":
-			var r: String = String(ev.get("reason", "指令无效"))
+			var r: String = str(ev.get("reason", "指令无效"))
 			hud.push_log("[color=#ff8866]指令被拒：%s[/color]" % r)
 			hud.set_tip("无法执行：" + r)
 		"round_started":
@@ -731,26 +950,66 @@ func _play_one_event(ev: Dictionary) -> void:
 			Sfx.play(&"turn_start")
 			hud.push_log("[color=#f2bf52]══ 第 %d 回合开始 ══[/color]" % rd)
 			if not _skip_requested:
-				hud.show_banner("第 %d 回合 · 我方行动" % rd, ViewSettings.COL_GOLD, 1.3)
-				await _wait(0.4)
+				hud.show_banner("第 %d 回合 · 我方行动" % rd, ViewSettings.COL_GOLD, 1.2)
+				await _wait(0.32)
 		"phase_changed":
-			var ph: String = String(ev.get("phase", ""))
+			var ph: String = str(ev.get("phase", ""))
 			if ph == "enemy":
 				hud.push_log("[color=#e07060]— 敌军行动阶段 —[/color]")
 				if not _skip_requested:
-					hud.show_banner("敌军行动阶段", ViewSettings.COL_RED, 1.0)
-					await _wait(0.45)
+					hud.show_banner("敌军行动阶段", ViewSettings.COL_RED, 0.9)
+					await _wait(0.35)
 		"unit_moved":
 			var uid: StringName = StringName(ev.get("unit", &""))
 			var path: Array = ev.get("path", [])
 			await _anim_move(uid, path)
+		"move_undone":
+			var uid_u: StringName = StringName(ev.get("unit", &""))
+			var to_h: Vector2i = HexUtil.from_array(ev.get("to", Vector2i.ZERO))
+			if unit_pieces.has(uid_u):
+				var pu: Piece = unit_pieces[uid_u]
+				pu.hex = to_h
+				pu.position = board.hex_top(to_h)
+			hud.push_log("[color=#aaccff]撤销移动：%s 退回原位[/color]" % _unit_name(uid_u))
+		"overwatch_set":
+			Sfx.play(&"overwatch_set")
+			var uid_ow: StringName = StringName(ev.get("unit", &""))
+			if unit_pieces.has(uid_ow):
+				var pow_p: Piece = unit_pieces[uid_ow]
+				pow_p.set_overwatch(true)
+				fx.popup(pow_p.position + Vector3(0, 0.9, 0), "警戒伏击！", Color(1.0, 0.72, 0.2), 50, 1.1)
+			hud.push_log("[color=#ffbb44]%s 进入警戒伏击态[/color]" % _unit_name(uid_ow))
+		"overwatch_broken":
+			var uid_ob: StringName = StringName(ev.get("unit", &""))
+			if unit_pieces.has(uid_ob):
+				(unit_pieces[uid_ob] as Piece).set_overwatch(false)
+			hud.push_log("[color=#80d8ff]%s 的警戒伏击被打断！[/color]" % _unit_name(uid_ob))
+		"overwatch_fired":
+			var sh: StringName = StringName(ev.get("shooter", &""))
+			if unit_pieces.has(sh):
+				var psh: Piece = unit_pieces[sh]
+				psh.set_overwatch(false)
+				fx.popup(psh.position + Vector3(0, 1.0, 0), "警戒拦截！", Color(1.0, 0.45, 0.15), 58, 1.2)
+			hud.push_log("[color=#ff8833]【警戒拦截】%s 开火拦截！[/color]" % _unit_name(sh))
+		"unit_entrenched":
+			Sfx.play(&"dig")
+			var uid_en: StringName = StringName(ev.get("unit", &""))
+			var act: bool = bool(ev.get("active", true))
+			if unit_pieces.has(uid_en):
+				var pen: Piece = unit_pieces[uid_en]
+				pen.set_entrenched(act)
+				if act:
+					fx.dust_ring(pen.position)
+					fx.popup(pen.position + Vector3(0, 0.85, 0), "散兵坑 -1掩护", Color(0.85, 0.8, 0.55), 44, 1.1)
+			if act:
+				hud.push_log("[color=#c8b880]%s 构筑散兵坑（掩护 -1）[/color]" % _unit_name(uid_en))
 		"attack_resolved":
 			await _anim_attack(ev)
 		"unit_damaged":
 			var uid2: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid2):
 				var p: Piece = unit_pieces[uid2]
-				p.flash_hit()
+				p.anim_hit_shake()
 				var u: UnitState = state.get_unit(uid2)
 				if u != null:
 					p.set_info(int(ev.get("strength", u.strength)), u.suppression, u.pinned, u.is_dragging(), false)
@@ -760,38 +1019,62 @@ func _play_one_event(ev: Dictionary) -> void:
 			if pinned and unit_pieces.has(uid3):
 				fx.popup((unit_pieces[uid3] as Piece).position + Vector3(0, 1.0, 0), "钉死！", Color(1.0, 0.35, 0.25), 54, 1.2)
 				hud.push_log("[color=#ff7755]%s 被压制钉死！[/color]" % _unit_name(uid3))
+		"unit_retreated":
+			var uid_r: StringName = StringName(ev.get("unit", &""))
+			var to_r: Vector2i = HexUtil.from_array(ev.get("to", Vector2i.ZERO))
+			await _anim_retreat(uid_r, to_r)
+		"unit_shattered":
+			var uid_s: StringName = StringName(ev.get("unit", &""))
+			var ex_d: int = int(ev.get("extra_damage", 0))
+			if unit_pieces.has(uid_s):
+				var ps: Piece = unit_pieces[uid_s]
+				cam_rig.add_shake(0.55)
+				fx.shatter_fx(ps.position)
+				ps.anim_hit_shake()
+			hud.push_log("[color=#ff3322]【围歼！】%s 无路可退，额外损失 %d 兵力并钉死！[/color]" % [_unit_name(uid_s), ex_d])
+			await _wait(0.35)
 		"unit_destroyed":
 			var uid4: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid4):
 				var p4: Piece = unit_pieces[uid4]
 				if not _skip_requested:
-					fx.explosion(p4.position, p4.kind in ["truck", "blockhouse"])
+					var big: bool = p4.kind in ["truck", "blockhouse"]
+					cam_rig.add_shake(0.75 if big else 0.4)
+					fx.explosion(p4.position, big)
 				p4.mark_destroyed()
 			hud.push_log("[color=#ff6644]【歼灭】%s 覆灭！[/color]" % _unit_name(uid4))
-			await _wait(0.35)
+			await _wait(0.32)
+		"wreck_spawned":
+			board.sync_wrecks(state.wrecks)
+			hud.push_log("[color=#c0a070]车辆残骸阻断公路并提供 -1 掩护[/color]")
 		"terrain_changed":
 			var h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
-			var code: String = String(ev.get("code", "V"))
+			var code: String = str(ev.get("code", "V"))
 			board.set_terrain(h, code)
-		"ammo_changed":
-			var uid5: StringName = StringName(ev.get("unit", &""))
-			var ammo: int = int(ev.get("ammo", 0))
-			if unit_pieces.has(uid5) and not _skip_requested:
-				var u5: UnitState = state.get_unit(uid5)
-				if u5 != null and u5.faction == &"player":
-					hud.push_log("[color=#aaccff]%s 弹药：%d[/color]" % [_unit_name(uid5), ammo])
+			if code == "R_BROKEN":
+				Sfx.play(&"dig")
+				fx.dust_ring(board.hex_top(h))
+				hud.push_log("[color=#e0b860]公路已破坏（敌方车辆无法通行）[/color]")
+			elif code == "S_BURNT":
+				hud.push_log("[color=#cc7744]高粱地起火烧毁为焦土！[/color]")
+			elif code == "V_RUIN":
+				hud.push_log("[color=#bb9977]土坯村院受损化为废墟！[/color]")
+		"reinforcement_delayed":
+			var arr_d: int = int(ev.get("arrive_round", 0))
+			hud.push_log("[color=#70e070]【战术反制】敌军增援被推迟至第 %d 回合！[/color]" % arr_d)
+			if not _skip_requested:
+				hud.show_banner("敌军增援推迟至第 %d 回合！" % arr_d, ViewSettings.COL_GREEN, 1.4)
 		"asset_spawned":
 			var aid: StringName = StringName(ev.get("asset", &""))
 			var a: Dictionary = state.get_asset(aid)
 			if not a.is_empty():
 				var ap: Piece = _spawn_asset_piece(aid, a)
-				fx.popup(ap.position + Vector3(0, 0.7, 0), "缴获：%s" % String(a.get("name", "")), ViewSettings.COL_GOLD, 52, 1.4)
-				hud.push_log("[color=#f2bf52]战利资产出现：%s[/color]" % String(a.get("name", aid)))
+				fx.popup(ap.position + Vector3(0, 0.7, 0), "缴获：%s" % str(a.get("name", "")), ViewSettings.COL_GOLD, 52, 1.3)
+				hud.push_log("[color=#f2bf52]战利资产出现：%s[/color]" % str(a.get("name", aid)))
 		"loot_picked":
 			Sfx.play(&"loot")
 			var uid6: StringName = StringName(ev.get("unit", &""))
-			var item: String = String(ev.get("item", ""))
-			hud.push_log("[color=#aadd88]%s 拾取：%s[/color]" % [_unit_name(uid6), item])
+			hud.push_log("[color=#aadd88]%s 拾取战利品[/color]" % _unit_name(uid6))
 		"drag_started":
 			Sfx.play(&"drag_attach")
 			var uid7: StringName = StringName(ev.get("unit", &""))
@@ -799,7 +1082,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			var a7: Dictionary = state.get_asset(aid7)
 			if not a7.is_empty():
 				_update_drag_line(aid7, a7)
-			hud.push_log("[color=#f2bf52]%s 挂钩拖拽 %s（移动力减半）[/color]" % [_unit_name(uid7), String(a7.get("name", aid7))])
+			hud.push_log("[color=#f2bf52]%s 挂钩拖拽 %s（AP 上限降为 4）[/color]" % [_unit_name(uid7), str(a7.get("name", aid7))])
 		"drag_stopped":
 			Sfx.play(&"drag_release")
 			var aid8: StringName = StringName(ev.get("asset", &""))
@@ -810,7 +1093,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			if unit_pieces.has(uid9):
 				(unit_pieces[uid9] as Piece).visible = false
 			hud.push_log("[color=#80d070]【撤离】%s 安全撤出战场！[/color]" % _unit_name(uid9))
-			await _wait(0.3)
+			await _wait(0.25)
 		"unit_exited":
 			var uid10: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid10):
@@ -824,21 +1107,21 @@ func _play_one_event(ev: Dictionary) -> void:
 		"reinforcement_warning":
 			Sfx.play(&"reinforcement_warning")
 			var arr_r: int = int(ev.get("arrive_round", 0))
-			hud.push_log("[color=#ff5533]【增援预警】日军摩托化分队将于第 %d 回合从东端公路抵达！[/color]" % arr_r)
+			hud.push_log("[color=#ff5533]【增援预警】日军摩托化分队将于第 %d 回合从东端抵达！[/color]" % arr_r)
 			if not _skip_requested:
-				hud.show_banner("日军增援预警 · 第 %d 回合抵达" % arr_r, ViewSettings.COL_RED, 1.6)
+				hud.show_banner("日军增援预警 · 第 %d 回合抵达" % arr_r, ViewSettings.COL_RED, 1.4)
 			_refresh_highlights()
 		"reinforcement_arrived":
 			Sfx.play(&"alert")
 			hud.push_log("[color=#ff3322]【敌军增援】日军摩托化分队已冲入战场！[/color]")
 			if not _skip_requested:
-				hud.show_banner("日军增援已抵达！", ViewSettings.COL_RED, 1.6)
+				hud.show_banner("日军增援已抵达！", ViewSettings.COL_RED, 1.4)
 			_sync_all_pieces()
-			await _wait(0.5)
+			await _wait(0.4)
 		"objective_updated":
 			var oid: StringName = StringName(ev.get("id", &""))
-			var ost: String = String(ev.get("state", ""))
-			var label: String = String(state.objectives.get(oid, {}).get("label", String(oid)))
+			var ost: String = str(ev.get("state", ""))
+			var label: String = str(state.objectives.get(oid, {}).get("label", String(oid)))
 			if ost == "completed":
 				hud.push_log("[color=#70e070]【目标达成】%s[/color]" % label)
 			elif ost == "failed":
@@ -847,14 +1130,14 @@ func _play_one_event(ev: Dictionary) -> void:
 			board.set_extraction_open(true)
 			hud.push_log("[color=#70e070]【撤离区开放】西北山口已开放，我军单位可随时撤出！[/color]")
 			if not _skip_requested:
-				hud.show_banner("西北撤离区已开放！", ViewSettings.COL_GREEN, 1.5)
+				hud.show_banner("西北撤离区已开放！", ViewSettings.COL_GREEN, 1.4)
 		"unit_encircled":
 			var uid11: StringName = StringName(ev.get("unit", &""))
-			var fate: String = String(ev.get("fate", ""))
+			var fate: String = str(ev.get("fate", ""))
 			var fcn: String = "壮烈牺牲" if fate == "kia" else "重伤被俘"
 			hud.push_log("[color=#ff4433]【合围】%s 未能撤出，建制覆灭（连长%s）[/color]" % [_unit_name(uid11), fcn])
 		"battle_ended":
-			var res: String = String(ev.get("result", ""))
+			var res: String = str(ev.get("result", ""))
 			Sfx.play(&"victory" if res == "victory" else &"defeat")
 	_refresh_hud()
 
@@ -876,90 +1159,110 @@ func _anim_move(uid: StringName, path: Array) -> void:
 		if dragged_piece != null:
 			dragged_piece.position = p.position - p.get_facing() * 0.48
 		return
+	# 敌方行动自动平滑跟焦
+	if u != null and u.faction == &"enemy":
+		cam_rig.look_at_point(board.hex_top(HexUtil.from_array(path[path.size() - 1])))
 	for i: int in range(1, path.size()):
 		var h: Vector2i = HexUtil.from_array(path[i])
 		var target: Vector3 = board.hex_top(h)
-		var dir: Vector3 = target - p.position
-		p.face_dir(dir)
+		var start_p: Vector3 = p.position
+		var mid_p: Vector3 = start_p.lerp(target, 0.5) + Vector3(0, 0.24, 0)
+		p.face_dir(target - start_p)
+		# 提子抬高 + 落子压回
 		var tw: Tween = create_tween()
 		tw.set_speed_scale(ViewSettings.anim_speed)
-		tw.tween_property(p, "position", target, 0.22).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(p, "position", mid_p, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "position", target, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		if dragged_piece != null:
 			var dt: Vector3 = target - p.get_facing() * 0.48
-			tw.parallel().tween_property(dragged_piece, "position", dt, 0.22).set_trans(Tween.TRANS_SINE)
+			tw.parallel().tween_property(dragged_piece, "position", dt, 0.19).set_trans(Tween.TRANS_SINE)
 		await tw.finished
 		p.hex = h
+		if i == path.size() - 1:
+			fx.dust_ring(target)
 		if dragged_id != &"" and drag_lines.has(dragged_id) and dragged_piece != null:
 			fx.drag_line(p.position + Vector3(0, 0.14, 0), dragged_piece.position + Vector3(0, 0.14, 0), drag_lines[dragged_id])
+
+
+func _anim_retreat(uid: StringName, to_h: Vector2i) -> void:
+	if not unit_pieces.has(uid):
+		return
+	var p: Piece = unit_pieces[uid]
+	var target: Vector3 = board.hex_top(to_h)
+	fx.popup(p.position + Vector3(0, 0.9, 0), "击退！", Color(1.0, 0.72, 0.25), 50, 1.0)
+	if not _skip_requested:
+		var tw: Tween = create_tween()
+		tw.set_speed_scale(ViewSettings.anim_speed)
+		tw.tween_property(p, "position", target, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		await tw.finished
+		fx.dust_ring(target)
+	else:
+		p.position = target
+	p.hex = to_h
+	hud.push_log("[color=#ffaa55]%s 被击退后撤 1 格[/color]" % _unit_name(uid))
 
 
 func _anim_attack(ev: Dictionary) -> void:
 	var att_id: StringName = StringName(ev.get("attacker", &""))
 	var tgt_id: StringName = StringName(ev.get("target", &""))
 	var order_id: StringName = StringName(ev.get("order", &""))
-	var dice: Array = ev.get("dice", [1, 1])
-	var d1: int = int(dice[0]) if dice.size() >= 1 else 1
-	var d2: int = int(dice[1]) if dice.size() >= 2 else 1
-	var mod: int = int(ev.get("modifier", 0))
-	var total: int = int(ev.get("total", d1 + d2 + mod))
-	var band: StringName = StringName(ev.get("band", &"miss"))
 	var dmg: int = int(ev.get("damage", 0))
 	var supp: int = int(ev.get("suppression", 0))
 	var counter: int = int(ev.get("counter_damage", 0))
-	var state: BattleState = sim.get_state()
-	var att_u: UnitState = state.get_unit(att_id)
-	var is_enemy_att: bool = att_u != null and att_u.faction == &"enemy"
+	var bugle: bool = bool(ev.get("bugle_shock", false))
 	var from_p: Vector3 = (unit_pieces[att_id] as Piece).position if unit_pieces.has(att_id) else Vector3.ZERO
 	var to_p: Vector3 = (unit_pieces[tgt_id] as Piece).position if unit_pieces.has(tgt_id) else Vector3.ZERO
 	if unit_pieces.has(att_id) and unit_pieces.has(tgt_id):
-		(unit_pieces[att_id] as Piece).face_dir(to_p - from_p)
+		var ap: Piece = unit_pieces[att_id]
+		var tp: Piece = unit_pieces[tgt_id]
+		var dir: Vector3 = to_p - from_p
+		ap.face_dir(dir)
 		if not _skip_requested:
 			cam_rig.look_at_point((from_p + to_p) * 0.5)
-	# 1) 3D 双骰
-	var skip_dice: bool = _skip_requested or (is_enemy_att and ViewSettings.skip_enemy_dice)
-	hud.dice_tray.roll(d1, d2, ViewSettings.anim_speed)
-	if skip_dice:
-		hud.dice_tray.skip()
-	else:
-		await hud.dice_tray.roll_finished
-	var mod_s: String = ("+%d" % mod) if mod >= 0 else str(mod)
-	var blabel: String = String(BAND_LABELS.get(band, String(band)))
-	var bcol: Color = BAND_COLORS.get(band, Color.WHITE)
-	hud.dice_tray.set_result_text("%d+%d %s = %d  【%s】" % [d1, d2, mod_s, total, blabel], bcol)
-	# 2) 火力 / 白刃特效
-	if not _skip_requested and unit_pieces.has(att_id) and unit_pieces.has(tgt_id):
-		if order_id == &"melee":
-			await fx.melee_clash(to_p)
-		elif order_id == &"mg_suppress":
-			await fx.muzzle_burst(from_p, to_p, 8, Color(1.0, 0.8, 0.3))
-		else:
-			await fx.muzzle_burst(from_p, to_p, 4, Color(1.0, 0.72, 0.35))
-		if band == &"heavy" or band == &"critical":
-			fx.explosion(to_p, band == &"critical")
-		if band == &"critical":
-			var sp_pos: Array[Vector3] = []
-			for sp: Variant in ev.get("splash", []):
-				if sp is Dictionary:
-					var sid: StringName = StringName((sp as Dictionary).get("unit", &""))
-					if unit_pieces.has(sid):
-						sp_pos.append((unit_pieces[sid] as Piece).position)
-			fx.bugle(to_p, sp_pos)
-		var pop_txt: String = "%s" % blabel
-		if dmg > 0:
-			pop_txt += " -%d" % dmg
-		if supp > 0:
-			pop_txt += " 压+%d" % supp
-		fx.popup(to_p + Vector3(0, 0.85, 0), pop_txt, bcol, 52, 1.3)
-		if counter > 0:
-			fx.popup(from_p + Vector3(0, 0.85, 0), "反击 -%d" % counter, Color(1.0, 0.45, 0.35), 46, 1.2)
-	var olabel: String = String(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
-	var msg: String = "%s [%s]→ %s：掷 %d+%d(%s)=%d [color=#%s]【%s】[/color] 伤%d 压+%d" % [
-		_unit_name(att_id), olabel, _unit_name(tgt_id), d1, d2, mod_s, total, bcol.to_html(false), blabel, dmg, supp
-	]
+			if order_id == &"melee":
+				ap.anim_melee_lunge(to_p, ViewSettings.anim_speed)
+				await fx.melee_clash(to_p)
+				cam_rig.add_shake(0.45)
+			elif order_id == &"mg_suppress":
+				ap.anim_recoil(dir, ViewSettings.anim_speed)
+				cam_rig.add_shake(0.32)
+				await fx.muzzle_burst(from_p, to_p, 8, Color(1.0, 0.8, 0.3))
+			elif order_id == &"grenadier":
+				ap.anim_recoil(dir, ViewSettings.anim_speed)
+				fx.explosion(to_p, false)
+				cam_rig.add_shake(0.45)
+			else:
+				ap.anim_recoil(dir, ViewSettings.anim_speed)
+				cam_rig.add_shake(0.20)
+				await fx.muzzle_burst(from_p, to_p, 4, Color(1.0, 0.72, 0.35))
+			# 50ms 命中顿帧 + 受击抖动 + 弹着火花
+			tp.anim_hit_shake()
+			fx.impact_sparks(to_p)
+			await _hitstop(50)
+			if bugle:
+				cam_rig.add_shake(0.65)
+				var sp_pos: Array[Vector3] = []
+				for sp: Variant in ev.get("splash", []):
+					if sp is Dictionary:
+						var sid: StringName = StringName((sp as Dictionary).get("unit", &""))
+						if unit_pieces.has(sid):
+							sp_pos.append((unit_pieces[sid] as Piece).position)
+				fx.bugle(to_p, sp_pos)
+			var pop_col: Color = Color(1.0, 0.32, 0.22) if bugle else Color(1.0, 0.88, 0.45)
+			var pop_txt: String = "-%d" % dmg if dmg > 0 else "压制"
+			if supp > 0:
+				pop_txt += " 压+%d" % supp
+			fx.popup(to_p + Vector3(0, 0.85, 0), pop_txt, pop_col, 54, 1.2)
+			if counter > 0:
+				ap.anim_hit_shake()
+				fx.popup(from_p + Vector3(0, 0.85, 0), "反击 -%d" % counter, Color(1.0, 0.45, 0.35), 46, 1.1)
+	var olabel: String = str(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
+	var tag: String = " [color=#f2bf52]【冲锋号震慑】[/color]" if bugle else ""
+	var msg: String = "%s [%s]→ %s%s：伤%d 压+%d" % [_unit_name(att_id), olabel, _unit_name(tgt_id), tag, dmg, supp]
 	if counter > 0:
 		msg += "（反击-%d）" % counter
 	hud.push_log(msg)
-	await _wait(0.35)
+	await _wait(0.26)
 
 
 func _show_settlement() -> void:
@@ -969,7 +1272,7 @@ func _show_settlement() -> void:
 	var unames: Dictionary = {}
 	var state: BattleState = sim.get_state()
 	for oid: Variant in state.objectives.keys():
-		labels[oid] = String(state.objectives[oid].get("label", str(oid)))
+		labels[oid] = str(state.objectives[oid].get("label", str(oid)))
 	for uid: StringName in state.units.keys():
 		unames[String(uid)] = (state.units[uid] as UnitState).name
 	hud.settlement.show_report(report, labels, saved, unames)

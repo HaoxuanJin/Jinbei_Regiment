@@ -5,12 +5,13 @@ extends RefCounted
 const BANK_PATH: String = "res://audio/audio_bank.gd"
 const ALIASES: Dictionary = {
 	&"mg": &"mg_burst",
-	&"dice_throw": &"dice_roll",
-	&"dice": &"dice_land",
 	&"bugle": &"bugle_charge",
 	&"melee": &"grenade",
 	&"move": &"piece_place",
 	&"loot": &"loot_pickup",
+	&"overwatch_set": &"overwatch_set",
+	&"shatter": &"shatter",
+	&"dig": &"dig",
 }
 
 static var _checked: bool = false

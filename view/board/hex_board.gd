@@ -16,6 +16,8 @@ var _mat_terrain: StandardMaterial3D
 var _mat_water: StandardMaterial3D
 var _overlay_root: Node3D
 var _ext_root: Node3D
+var _wreck_root: Node3D
+var _wreck_nodes: Dictionary = {}   # Vector2i -> Node3D
 var _hover: MeshInstance3D
 var _pools: Dictionary = {}         # name -> Array[MeshInstance3D]
 var _pool_used: Dictionary = {}     # name -> int
@@ -23,6 +25,7 @@ var _fill_mesh: ArrayMesh
 var _ring_mesh: ArrayMesh
 var _dash_mesh: ArrayMesh
 var _dot_mesh: SphereMesh
+var _seg_mesh: BoxMesh
 var _mats: Dictionary = {}
 var _time: float = 0.0
 
@@ -50,15 +53,25 @@ func _ready() -> void:
 	_ring_mesh = _make_ring_mesh(0.78, 0.9, false)
 	_dash_mesh = _make_ring_mesh(0.80, 0.9, true)
 	_dot_mesh = SphereMesh.new()
-	_dot_mesh.radius = 0.07
-	_dot_mesh.height = 0.14
+	_dot_mesh.radius = 0.08
+	_dot_mesh.height = 0.16
 	_dot_mesh.radial_segments = 8
 	_dot_mesh.rings = 4
-	_mats["reach"] = MeshKit.unshaded_material(Color(0.25, 0.55, 1.0, 0.42))
-	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.18, 0.12, 0.55))
+	_seg_mesh = BoxMesh.new()
+	_seg_mesh.size = Vector3(0.085, 0.03, 1.0)
+	_mats["reach"] = MeshKit.unshaded_material(Color(0.25, 0.55, 1.0, 0.40))
+	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.18, 0.12, 0.58))
+	_mats["range_los"] = MeshKit.unshaded_material(Color(0.35, 0.88, 0.95, 0.65))
+	_mats["range_atk"] = MeshKit.unshaded_material(Color(1.0, 0.42, 0.35, 0.62))
+	_mats["range_blocked"] = MeshKit.unshaded_material(Color(0.55, 0.55, 0.58, 0.55))
+	_mats["threat_1"] = MeshKit.unshaded_material(Color(0.95, 0.25, 0.18, 0.24))
+	_mats["threat_2"] = MeshKit.unshaded_material(Color(0.88, 0.08, 0.06, 0.46))
+	_mats["enemy_range"] = MeshKit.unshaded_material(Color(1.0, 0.35, 0.18, 0.36))
+	_mats["overwatch_zone"] = MeshKit.unshaded_material(Color(1.0, 0.52, 0.08, 0.85))
+	_mats["sabotage"] = MeshKit.unshaded_material(Color(0.98, 0.72, 0.20, 0.55))
 	_mats["zoc"] = MeshKit.unshaded_material(Color(1.0, 0.55, 0.1, 0.85))
 	_mats["drag"] = MeshKit.unshaded_material(Color(0.95, 0.85, 0.3, 0.55))
-	_mats["path"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.75, 0.95))
+	_mats["path"] = MeshKit.unshaded_material(Color(1.0, 0.94, 0.62, 0.96))
 	_mats["hover"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.7, 0.9))
 	_mats["select"] = MeshKit.unshaded_material(Color(0.4, 0.9, 1.0, 0.95))
 	_mats["warn"] = MeshKit.unshaded_material(Color(1.0, 0.12, 0.08, 0.6))
@@ -70,6 +83,9 @@ func _ready() -> void:
 	_ext_root = Node3D.new()
 	_ext_root.name = "Extraction"
 	add_child(_ext_root)
+	_wreck_root = Node3D.new()
+	_wreck_root.name = "Wrecks"
+	add_child(_wreck_root)
 	_hover = MeshInstance3D.new()
 	_hover.mesh = _ring_mesh
 	_hover.material_override = _mats["hover"]
@@ -91,8 +107,11 @@ func _process(delta: float) -> void:
 ## terrain_rows：10 个长度 14 的字符串（odd-r 行列）。
 func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	for c: Node in get_children():
-		if c != _overlay_root and c != _ext_root:
+		if c != _overlay_root and c != _ext_root and c != _wreck_root:
 			c.queue_free()
+	for c2: Node in _wreck_root.get_children():
+		c2.queue_free()
+	_wreck_nodes.clear()
 	tiles.clear()
 	codes.clear()
 	height = terrain_rows.size()
@@ -179,14 +198,20 @@ func _build_tile(h: Vector2i) -> void:
 	match code:
 		"S":
 			_deco_sorghum(kit, rng, top_h)
+		"S_BURNT":
+			_deco_burnt_sorghum(kit, rng, top_h)
 		"V":
 			_deco_village(kit, rng, top_h)
+		"V_RUIN":
+			_deco_ruin(kit, rng, top_h)
 		"H":
 			_deco_highland(kit, rng, top_h)
 		"G":
 			_deco_gully(kit, rng, top_h)
 		"R":
 			_deco_road(kit, rng, top_h, h)
+		"R_BROKEN":
+			_deco_broken_road(kit, rng, top_h, h)
 		"B":
 			_deco_tower_base(kit, rng, top_h)
 		"L":
@@ -387,6 +412,57 @@ func _deco_loess(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void
 		kit.add_quad(c - dir * 0.35 + perp * 0.02, c + dir * 0.35 + perp * 0.02, c + dir * 0.35 - perp * 0.02, c - dir * 0.35 - perp * 0.02, Color(0.5, 0.38, 0.24), Vector3.UP)
 
 
+func _deco_burnt_sorghum(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
+	for i: int in 14:
+		var p: Vector3 = _rand_point(rng, 0.7)
+		var hh: float = rng.randf_range(0.05, 0.14)
+		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(0.025, hh, 0.025), MeshKit.jitter(Color(0.14, 0.12, 0.11), rng, 0.03), rng.randf() * TAU)
+	for i2: int in 4:
+		var p2: Vector3 = _rand_point(rng, 0.5)
+		kit.add_prism(p2 + Vector3(0, top_h, 0), rng.randf_range(0.12, 0.22), 0.015, 7, Color(0.16, 0.14, 0.13), Color(0.14, 0.12, 0.11))
+
+
+func _deco_ruin(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
+	var wall: Color = Color(0.52, 0.44, 0.35)
+	for i: int in 4:
+		var p: Vector3 = _rand_point(rng, 0.52)
+		var hh: float = rng.randf_range(0.06, 0.14)
+		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(rng.randf_range(0.2, 0.34), hh, 0.06), MeshKit.jitter(wall, rng, 0.05), rng.randf() * TAU)
+	for i2: int in 8:
+		var p2: Vector3 = _rand_point(rng, 0.65)
+		kit.add_box(p2 + Vector3(0, top_h + 0.025, 0), Vector3(0.08, 0.05, 0.08), Color(0.36, 0.32, 0.28), rng.randf() * TAU)
+
+
+func _deco_broken_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
+	_deco_road(kit, rng, top_h, h)
+	# 破坏壕沟 + 拒马木桩
+	kit.add_box(Vector3(0, top_h + 0.01, 0), Vector3(0.65, 0.03, 0.22), Color(0.24, 0.18, 0.13), 0.4)
+	for i: int in 4:
+		var a: float = float(i) * 1.1 + 0.3
+		var p: Vector3 = Vector3(cos(a) * 0.28, top_h + 0.08, sin(a) * 0.22)
+		kit.add_box(p, Vector3(0.28, 0.05, 0.05), Color(0.42, 0.28, 0.14), a)
+
+
+## 同步车辆残骸（堵路兼掩护）
+func sync_wrecks(wrecks: Dictionary) -> void:
+	for h: Variant in wrecks.keys():
+		var vh: Vector2i = h
+		if _wreck_nodes.has(vh) or not codes.has(vh):
+			continue
+		var node: Node3D = Node3D.new()
+		node.position = hex_top(vh)
+		var kit: MeshKit = MeshKit.new()
+		var charred: Color = Color(0.20, 0.18, 0.16)
+		kit.add_box(Vector3(0.18, 0.08, -0.14), Vector3(0.22, 0.12, 0.44), charred, 0.55)
+		kit.add_box(Vector3(-0.18, 0.06, 0.16), Vector3(0.16, 0.08, 0.22), charred.darkened(0.1), -0.4)
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.mesh = kit.commit()
+		mi.material_override = MeshKit.vertex_material(0.9)
+		node.add_child(mi)
+		_wreck_root.add_child(node)
+		_wreck_nodes[vh] = node
+
+
 func _build_board_base() -> void:
 	var c: Vector3 = board_center()
 	var e: Vector3 = board_extent()
@@ -582,17 +658,26 @@ func show_hexes(kind: String, hexes: Array, style: String = "fill", lift: float 
 
 func show_path(path: Array) -> void:
 	clear_highlights("path")
+	if path.size() < 2:
+		return
 	for i: int in path.size():
 		var h: Vector2i = path[i]
-		var mi: MeshInstance3D = _pool_get("path", _dot_mesh)
-		mi.material_override = _mats["path"]
-		mi.position = hex_top(h) + Vector3(0, 0.12, 0)
+		var p1: Vector3 = hex_top(h) + Vector3(0, 0.10, 0)
+		var dot: MeshInstance3D = _pool_get("path", _dot_mesh)
+		dot.material_override = _mats["path"]
+		dot.position = p1
+		dot.rotation = Vector3.ZERO
+		dot.scale = Vector3.ONE * (1.35 if i == path.size() - 1 else 0.75)
 		if i + 1 < path.size():
-			var h2: Vector2i = path[i + 1]
-			var mid: MeshInstance3D = _pool_get("path", _dot_mesh)
-			mid.material_override = _mats["path"]
-			mid.position = (hex_top(h) + hex_top(h2)) * 0.5 + Vector3(0, 0.12, 0)
-			mid.scale = Vector3.ONE * 0.6
+			var p2: Vector3 = hex_top(path[i + 1]) + Vector3(0, 0.10, 0)
+			var seg: MeshInstance3D = _pool_get("path", _seg_mesh)
+			seg.material_override = _mats["path"]
+			var mid: Vector3 = (p1 + p2) * 0.5
+			seg.position = mid
+			var d: float = p1.distance_to(p2)
+			if d > 0.02:
+				seg.look_at_from_position(mid, p2, Vector3.UP)
+				seg.scale = Vector3(1.0, 1.0, d)
 
 
 func set_hover(h: Vector2i, visible_flag: bool) -> void:

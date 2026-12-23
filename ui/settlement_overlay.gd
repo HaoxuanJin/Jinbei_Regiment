@@ -222,16 +222,22 @@ func _format_event(ev: Variant) -> String:
 		"round_started":
 			return "[color=#f2bf52]— 第 %d 回合 —[/color]" % int(d.get("round", 0))
 		"attack_resolved":
-			var dice: Array = d.get("dice", [0, 0])
-			var d1: int = int(dice[0]) if dice.size() > 0 else 0
-			var d2: int = int(dice[1]) if dice.size() > 1 else 0
 			var att: String = str(_unit_names.get(str(d.get("attacker", "")), str(d.get("attacker", ""))))
 			var tgt: String = str(_unit_names.get(str(d.get("target", "")), str(d.get("target", ""))))
-			var b_str: String = str(d.get("band", ""))
-			return "%s 攻击 %s：掷 %d+%d=%d（%s，伤%d 压+%d）" % [
-				att, tgt, d1, d2, int(d.get("total", 0)), str(BAND_CN.get(b_str, b_str)),
-				int(d.get("damage", 0)), int(d.get("suppression", 0))
-			]
+			var dmg: int = int(d.get("damage", 0))
+			var supp: int = int(d.get("suppression", 0))
+			var tag: String = "【冲锋号震慑】" if bool(d.get("bugle_shock", false)) else ""
+			if bool(d.get("overwatch_triggered", false)):
+				tag = "【警戒拦截】" + tag
+			return "%s 攻击 %s%s：伤%d 压+%d" % [att, tgt, tag, dmg, supp]
+		"unit_retreated":
+			var ur: String = str(d.get("unit", ""))
+			return "%s 被击退后撤" % str(_unit_names.get(ur, ur))
+		"unit_shattered":
+			var us: String = str(d.get("unit", ""))
+			return "[color=#ff4433]【围歼】%s 无路可退，额外损失 %d 兵力[/color]" % [str(_unit_names.get(us, us)), int(d.get("extra_damage", 0))]
+		"reinforcement_delayed":
+			return "[color=#80d070]敌增援被推迟至第 %d 回合[/color]" % int(d.get("arrive_round", 0))
 		"unit_destroyed":
 			var uid: String = str(d.get("unit", ""))
 			return "[color=#ff6644]歼灭：%s[/color]" % str(_unit_names.get(uid, uid))

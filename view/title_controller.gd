@@ -76,7 +76,7 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("outline_size", 8)
 	vb.add_child(title)
 	var sub: Label = Label.new()
-	sub.text = "敌后主力团六角格战棋 × 桌游战术骰盘 × 夺炮突围"
+	sub.text = "敌后主力团六角格战棋 × 6 AP 战术协同 × 夺炮突围"
 	sub.add_theme_font_size_override("font_size", 16)
 	sub.add_theme_color_override("font_color", ViewSettings.COL_DIM)
 	vb.add_child(sub)
@@ -108,7 +108,7 @@ func _build_ui() -> void:
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
 	vb.add_child(btn_quit)
 	var foot: Label = Label.new()
-	foot.text = "操作：左键选棋/执行  |  右键拖动平移  |  滚轮缩放  |  Q/E 旋转  |  Space 跳过动画"
+	foot.text = "操作：左键选棋/直点敌人开火 | 右键短按取消/拖动平移 | Tab 切单位 | 1-6 指令 | Z 撤销移动 | V 火力网"
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 24
 	foot.offset_bottom = -16

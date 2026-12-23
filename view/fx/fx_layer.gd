@@ -208,3 +208,28 @@ func drag_line(a: Vector3, b: Vector3, mi: MeshInstance3D) -> void:
 	mi.look_at_from_position(mid, b, Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT)
 	mi.rotate_object_local(Vector3.RIGHT, PI / 2.0)
 	mi.scale = Vector3(1, d, 1)
+
+
+## 落子/击退黄土尘圈
+func dust_ring(p: Vector3) -> void:
+	_shock_ring(p + Vector3(0, 0.04, 0), Color(0.76, 0.64, 0.44, 0.65), 0.72, 0.32)
+	var dust: CPUParticles3D = _particles(p + Vector3(0, 0.06, 0), 10, 0.45, Color(0.76, 0.64, 0.44, 0.7), Color(0.6, 0.5, 0.35, 0.0), 0.9, 0.05)
+	dust.gravity = Vector3(0, -1.5, 0)
+
+
+## 弹着点火花与土屑
+func impact_sparks(p: Vector3) -> void:
+	var sp: CPUParticles3D = _particles(p + Vector3(0, 0.2, 0), 14, 0.38, Color(1.0, 0.85, 0.35), Color(0.9, 0.3, 0.1, 0.0), 2.2, 0.035)
+	sp.gravity = Vector3(0, -6.5, 0)
+	var dirt: CPUParticles3D = _particles(p + Vector3(0, 0.12, 0), 10, 0.55, Color(0.55, 0.42, 0.26, 0.85), Color(0.4, 0.32, 0.2, 0.0), 1.6, 0.055)
+	dirt.gravity = Vector3(0, -7.0, 0)
+
+
+## 围歼 Shatter 碎裂特效
+func shatter_fx(p: Vector3) -> void:
+	Sfx.play(&"shatter")
+	_shock_ring(p + Vector3(0, 0.1, 0), Color(1.0, 0.22, 0.15, 0.95), 1.8, 0.55)
+	_shock_ring(p + Vector3(0, 0.14, 0), Color(1.0, 0.75, 0.25, 0.9), 1.3, 0.42)
+	var shards: CPUParticles3D = _particles(p + Vector3(0, 0.25, 0), 28, 0.75, Color(1.0, 0.32, 0.2), Color(0.25, 0.12, 0.08, 0.0), 3.2, 0.06)
+	shards.gravity = Vector3(0, -8.0, 0)
+	popup(p + Vector3(0, 1.35, 0), "围歼重创！", Color(1.0, 0.25, 0.18), 76, 1.6)
