@@ -349,9 +349,12 @@ static func _attack_value(t: Turn, u: UnitState, opt: Dictionary) -> Dictionary:
 		v += float(adj) * 3.0
 	if bool(s["bugle_likely"]):
 		v += 4.5 + float(adj) * 3.0
-	if opt["order"] == &"melee":
-		var risk: float = float(s["counter_kills"]) * 10.0 + float(s["counter_supp"]) * 3.5
-		v -= risk * (1.5 if _is_low(u) else 0.85)
+	# M2.8 双向反击代价：所有射程 1 交火均计入预计反击伤亡与压制；远程/打钉死目标免反击加分
+	var risk: float = float(s["counter_kills"]) * 11.0 + float(s["counter_supp"]) * 4.0
+	if risk > 0.0:
+		v -= risk * (1.6 if _is_low(u) else 0.95)
+	elif bool(s["counter_exempt"]):
+		v += 2.2
 	var ap: float = maxf(1.0, p.ap_cost if p.ap_cost > 0.0 else float(opt["ap"]))
 	return {"valid": true, "value": v, "per_ap": v / ap, "ap": ap}
 
@@ -394,7 +397,7 @@ static func _should_overwatch(t: Turn, u: UnitState) -> bool:
 		return false
 	if not AIUtil.has_legal_order(t.sim, u.id, &"overwatch"):
 		return false
-	var watch_range: int = 5 if u.has_active_step(&"mg") else 3
+	var watch_range: int = 2 if (u.has_active_step(&"mg") or u.has_active_step(&"mortar")) else 1
 	var players: Array[UnitState] = t.state.active_units(&"player")
 	for p: UnitState in players:
 		var d: int = HexUtil.distance(u.hex, p.hex)
@@ -482,14 +485,18 @@ static func _position_score(t: Turn, u: UnitState, h: Vector2i, focus: Vector2i,
 				var v: float = tw * (float(est["e_kills"]) * 5.0 + float(est["e_supp"]) * 2.5)
 				best_att = maxf(best_att, v)
 	s += best_att * (0.45 if low else 1.0)
+	var is_ranged: bool = u.has_active_step(&"mg") or u.has_active_step(&"mortar")
 	for p2: UnitState in players:
 		var d: int = HexUtil.distance(h, p2.hex)
-		if p2.has_facing and d <= 3:
+		if p2.has_facing and d <= 2:
 			s += float(HexUtil.flank_shift(p2.hex, p2.facing, h)) * 0.8
+		if is_ranged and d == 2 and not p2.pinned:
+			s += 2.2  # 2 格远程免反击压制位
 		if d == 1:
-			if low:
-				s -= 3.2
-				continue
+			if low or (is_ranged and not p2.pinned):
+				s -= 2.8 if low else 1.2
+				if low:
+					continue
 			var mates: int = 0
 			for e: UnitState in state.active_units(&"enemy"):
 				if e.id != u.id and HexUtil.distance(e.hex, p2.hex) == 1:

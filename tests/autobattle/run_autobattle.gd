@@ -189,7 +189,7 @@ func _row_line(r: Dictionary) -> String:
 
 func _report(rows: Array[Dictionary], styles: Array[StringName], det_ok: bool, ms: int) -> bool:
 	print("")
-	print("=== 晋北铁流 M2.5 autobattle: l01_convoy_ambush, %d 局 (%.1fs) ===" % [rows.size(), float(ms) / 1000.0])
+	print("=== 晋北铁流 M2.8 autobattle: l01_convoy_ambush, %d 局 (%.1fs) ===" % [rows.size(), float(ms) / 1000.0])
 	print("%-9s %5s %5s %5s %5s %6s %6s %6s %6s %6s %6s %5s %5s" % ["style", "win", "part", "lose", "dead", "rounds", "gun%", "bh%", "crate", "alert", "loss%", "pows", "err"])
 	var tot_win: int = 0
 	var tot_lose: int = 0

@@ -153,14 +153,15 @@ static func summarize_preview(p: AttackPreview, target: UnitState) -> Dictionary
 		"will_break_overwatch": p.will_break_overwatch,
 		"counter_kills": float(p.expected_counter_kills),
 		"counter_supp": float(p.expected_counter_suppressions),
+		"counter_exempt": p.counter_exempt_reason != "",
 		"net_odds": p.net_odds,
 	}
 
 
-## 在假想位置 from_hex 用 order 攻击 target 的 M2.5 UoC2 近似步数期望（用于移动规划；真实攻击用 preview_attack）
+## 在假想位置 from_hex 用 order 攻击 target 的 M2.8 UoC2 近似步数期望（用于移动规划；真实攻击用 preview_attack）
 static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: Vector2i, target: UnitState, order: StringName) -> Dictionary:
 	var odef: Dictionary = state.orders_table.get(String(order), state.orders_table.get(order, {}))
-	var rng: int = int(odef.get("range", 3))
+	var rng: int = int(odef.get("range", 1))
 	var dist: int = HexUtil.distance(from_hex, target.hex)
 	if dist > rng or dist == 0:
 		return {"valid": false, "e_kills": 0.0, "e_supp": 0.0, "net_odds": -5.0}
@@ -187,7 +188,7 @@ static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: V
 		shifts -= 1
 	if attacker.veterancy >= 2:
 		shifts += 1
-	if float(dist) > float(rng) / 2.0:
+	if rng > 1 and float(dist) > float(rng) / 2.0:
 		shifts -= 1
 	if attacker.faction == &"player" and not attacker.has_fired and state.is_concealing(from_hex):
 		shifts += 2
@@ -245,17 +246,15 @@ static func nearest_dist(hex: Vector2i, units: Array[UnitState]) -> int:
 	return best
 
 
-## hex 上的可视/可射击威胁：按 M2.5 有效步数战力评估，警戒伏击单位额外加成
-static func threat_at(state: BattleState, hex: Vector2i, shooters: Array[UnitState], max_range: int = 3) -> float:
+## hex 上的可视/可射击威胁：M2.8 常规射程 1、机枪/迫击炮射程 2，警戒伏击单位额外加成
+static func threat_at(state: BattleState, hex: Vector2i, shooters: Array[UnitState], max_range: int = 1) -> float:
 	var t: float = 0.0
 	for u: UnitState in shooters:
 		var d: int = HexUtil.distance(u.hex, hex)
 		var r: int = max_range
 		var has_mortar: bool = u.has_active_step(&"mortar")
-		if u.has_active_step(&"mg"):
-			r = 5
-		elif has_mortar:
-			r = 4
+		if u.has_active_step(&"mg") or has_mortar:
+			r = 2
 		if d <= r and d > 0 and (has_mortar or estimate_los(state, u.hex, hex)):
 			var w: float = 1.0 if d > 1 else 1.35
 			if u.overwatch and (not u.has_facing or HexUtil.in_front_arc(u.hex, u.facing, hex)):

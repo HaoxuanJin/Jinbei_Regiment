@@ -135,7 +135,7 @@ static func _should_spring(ph: Phase) -> bool:
 			var tgt: UnitState = ph.state.get_unit(opt["target_id"])
 			if tgt == null or tgt.role != &"convoy":
 				continue
-			if opt["order"] != &"ambush" and opt["order"] != &"melee" and opt["order"] != &"volley" and opt["order"] != &"grenadier":
+			if opt["order"] != &"ambush" and opt["order"] != &"melee" and opt["order"] != &"volley" and opt["order"] != &"grenadier" and opt["order"] != &"mg_suppress":
 				continue
 			has_t = true
 			if tgt.template == &"jp_truck_gun":
@@ -212,9 +212,10 @@ static func _ordered_units(ph: Phase) -> Array[UnitState]:
 
 
 static func _order_key(ph: Phase, u: UnitState) -> int:
-	if not u.has_fired:
-		return 0
+	# M2.8：优先让 2 格重机枪/迫击炮无伤远程压制，再派步兵/大刀连 1 格贴脸收割
 	if u.has_active_step(&"mg") or u.has_active_step(&"mortar"):
+		return 0
+	if not u.has_fired:
 		return 1
 	if ph.roles.has(u.id):
 		return 3
@@ -472,9 +473,13 @@ static func _attack_value(ph: Phase, u: UnitState, opt: Dictionary) -> Dictionar
 	v -= float(ammo_cost) * float(ph.p["w_ammo"]) * scarcity
 	var odef: Dictionary = ph.state.orders_table.get(String(opt["order"]), {})
 	v -= float(odef.get("alert", 0)) * float(ph.p["w_alert"])
-	if opt["order"] == &"melee":
-		var risk: float = float(s["counter_kills"]) * 10.0 + float(s["counter_supp"]) * 3.5
+	# M2.8 双向反击代价：所有 1 格直接交火均计入反击风险；2 格远程或打钉死目标免反击加分
+	var risk: float = float(s["counter_kills"]) * 11.5 + float(s["counter_supp"]) * 4.0
+	if risk > 0.0:
 		v -= risk * float(ph.p["w_own_loss"])
+	elif bool(s["counter_exempt"]) and ph.style != &"reckless":
+		v += 2.8
+	if opt["order"] == &"melee":
 		v += float(ph.p["melee_bias"])
 	var ap: float = maxf(1.0, pv.ap_cost if pv.ap_cost > 0.0 else float(opt["ap"]))
 	return {"valid": true, "value": v, "per_ap": v / ap}
@@ -573,9 +578,14 @@ static func _position_score(ph: Phase, u: UnitState, h: Vector2i, focus: UnitSta
 	if focus != null:
 		var d: int = HexUtil.distance(h, focus.hex)
 		s -= float(d) * 0.5
-		if focus.has_facing and d <= 3:
+		if focus.has_facing and d <= 2:
 			s += float(HexUtil.flank_shift(focus.hex, focus.facing, h)) * 0.75
+		var is_ranged: bool = u.has_active_step(&"mg") or u.has_active_step(&"mortar")
+		if is_ranged and d == 2 and not focus.pinned and ph.style != &"reckless":
+			s += 2.5  # 保持 2 格无伤远程压制距离
 		if d == 1:
+			if is_ranged and not focus.pinned and ph.style != &"reckless":
+				s -= 1.5
 			var mates: int = 0
 			for q: UnitState in state.active_units(&"player"):
 				if q.id != u.id and HexUtil.distance(q.hex, focus.hex) == 1:
