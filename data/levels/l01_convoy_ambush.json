@@ -41,12 +41,12 @@
 		"composition": ["jp_motor_squad", "jp_motor_squad", "jp_sidecar"]
 	},
 	"enemies": [
-		{"id": "convoy_moto", "template": "jp_sidecar", "at": [2, 6], "role": "convoy"},
-		{"id": "truck_gun", "template": "jp_truck_gun", "at": [1, 6], "role": "convoy"},
-		{"id": "truck_supply", "template": "jp_truck_supply", "at": [0, 6], "role": "convoy"},
+		{"id": "convoy_moto", "template": "jp_sidecar", "at": [2, 6], "role": "convoy", "facing": 0},
+		{"id": "truck_gun", "template": "jp_truck_gun", "at": [1, 6], "role": "convoy", "facing": 0},
+		{"id": "truck_supply", "template": "jp_truck_supply", "at": [0, 6], "role": "convoy", "facing": 0},
 		{"id": "escort_1", "template": "jp_escort_squad", "at": [1, 7], "role": "escort"},
 		{"id": "escort_2", "template": "jp_escort_squad", "at": [3, 7], "role": "escort"},
-		{"id": "blockhouse", "template": "jp_blockhouse", "at": [12, 6], "role": "static"}
+		{"id": "blockhouse", "template": "jp_blockhouse", "at": [12, 6], "role": "static", "facing": 3}
 	],
 	"convoy_route": [
 		[0, 6], [1, 6], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6], [7, 6], [8, 6],

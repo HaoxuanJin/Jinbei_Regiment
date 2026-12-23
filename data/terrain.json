@@ -7,6 +7,8 @@
 		"concealment": false,
 		"elevation": 0,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": true,
 		"view": {"color": "#c8a66b", "height": 0.30, "decor": "loess"}
 	},
 	"S": {
@@ -18,16 +20,34 @@
 		"concealment": true,
 		"elevation": 0,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": true,
+		"burnt_to": "S_BURNT",
 		"view": {"color": "#8f7a2e", "height": 0.30, "decor": "sorghum"}
+	},
+	"S_BURNT": {
+		"name": "焦土",
+		"move_cost": 1.0,
+		"cover": 0,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": true,
+		"view": {"color": "#4a3f35", "height": 0.28, "decor": "burnt_sorghum"}
 	},
 	"G": {
 		"name": "暗沟河谷",
 		"move_cost": 2.0,
+		"gully_move_cost": 1.0,
 		"cover": -2,
 		"blocks_los": false,
 		"concealment": true,
 		"elevation": -1,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": true,
 		"view": {"color": "#7d6a4a", "height": 0.12, "decor": "gully"}
 	},
 	"V": {
@@ -38,7 +58,22 @@
 		"concealment": true,
 		"elevation": 0,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": false,
+		"ruined_to": "V_RUIN",
 		"view": {"color": "#a98d63", "height": 0.32, "decor": "adobe"}
+	},
+	"V_RUIN": {
+		"name": "村院废墟",
+		"move_cost": 2.0,
+		"cover": -1,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": false,
+		"view": {"color": "#7d6d58", "height": 0.29, "decor": "adobe_ruin"}
 	},
 	"H": {
 		"name": "高地",
@@ -48,6 +83,8 @@
 		"concealment": false,
 		"elevation": 1,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": true,
 		"view": {"color": "#b08a55", "height": 0.62, "decor": "ridge"}
 	},
 	"R": {
@@ -59,7 +96,22 @@
 		"concealment": false,
 		"elevation": 0,
 		"passable": true,
+		"vehicle_passable": true,
+		"entrenchable": false,
+		"sabotage_to": "R_BROKEN",
 		"view": {"color": "#9c8b74", "height": 0.28, "decor": "road_ruts"}
+	},
+	"R_BROKEN": {
+		"name": "被破坏公路",
+		"move_cost": 1.5,
+		"cover": -1,
+		"blocks_los": false,
+		"concealment": false,
+		"elevation": 0,
+		"passable": true,
+		"vehicle_passable": false,
+		"entrenchable": false,
+		"view": {"color": "#6e5d4b", "height": 0.26, "decor": "road_broken"}
 	},
 	"B": {
 		"name": "砖石炮楼",
@@ -69,6 +121,8 @@
 		"concealment": false,
 		"elevation": 0,
 		"passable": false,
+		"vehicle_passable": false,
+		"entrenchable": false,
 		"destroyed_to": "V",
 		"view": {"color": "#6e6a64", "height": 0.62, "decor": "blockhouse"}
 	},
@@ -80,6 +134,8 @@
 		"concealment": false,
 		"elevation": 0,
 		"passable": false,
+		"vehicle_passable": false,
+		"entrenchable": false,
 		"view": {"color": "#4f6470", "height": 0.05, "decor": "cliff_water"}
 	}
 }
