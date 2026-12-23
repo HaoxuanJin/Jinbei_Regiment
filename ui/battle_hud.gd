@@ -735,8 +735,10 @@ func push_log(bbcode: String) -> void:
 	p.add_child(rt)
 	toast_box.add_child(p)
 	while toast_box.get_child_count() > 2:
-		toast_box.get_child(0).queue_free()
-	var tw: Tween = create_tween()
+		var old: Node = toast_box.get_child(0)
+		toast_box.remove_child(old)
+		old.queue_free()
+	var tw: Tween = p.create_tween()
 	tw.tween_interval(5.0)
 	tw.tween_property(p, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(p.queue_free)
