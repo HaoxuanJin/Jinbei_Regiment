@@ -1,9 +1,10 @@
 class_name AIUtil
 extends RefCounted
-## EnemyAI / PlayerBot 共用的纯逻辑工具：距离场、视线估计、命中期望估计、命令结果判断。
+## EnemyAI / PlayerBot 共用的纯逻辑工具（M1.5：6 AP 统一池 + 纯 UoC2 有效兵力比）。
 ## 只读 BattleState；所有行动经 BattleSim.execute。不读取 SimRng（不偷看未来骰子）。
 
 const INF: float = 1.0e9
+const LOG_1_5: float = 0.4054651081081644
 
 
 ## 命令是否被接受（非 command_rejected）
@@ -21,7 +22,7 @@ static func reject_reason(events: Array[Dictionary]) -> String:
 	return ""
 
 
-# ---------------- 地形 / 移动代价 ----------------
+# ---------------- 地形 / 6 AP 移动代价 ----------------
 
 static func _tinfo(state: BattleState, hex: Vector2i) -> Dictionary:
 	return state.terrain_info(hex)
@@ -31,20 +32,34 @@ static func is_road_hex(state: BattleState, hex: Vector2i) -> bool:
 	return state.terrain_at(hex) == "R"
 
 
-## 进入 to 的代价（from 为相邻格）。沿路（两格都是公路）用 road cost。
-static func step_cost(state: BattleState, from: Vector2i, to: Vector2i) -> float:
+static func is_gully_hex(state: BattleState, hex: Vector2i) -> bool:
+	return state.terrain_at(hex) == "G"
+
+
+## 进入 to 的 AP 代价（from 为相邻格）。沿公路 0.5、步兵沿暗沟 1.0、残骸格步兵 +0.5/车辆禁入。
+static func step_cost(state: BattleState, from: Vector2i, to: Vector2i, is_vehicle: bool = false) -> float:
 	if not state.is_passable(to):
+		return INF
+	if is_vehicle and state.is_vehicle_blocked(to):
 		return INF
 	var info: Dictionary = _tinfo(state, to)
 	var c: float = float(info.get("move_cost", 1.0))
 	if is_road_hex(state, from) and is_road_hex(state, to):
-		c = float(info.get("road_move_cost", info.get("road_cost", c)))
+		c = float(info.get("road_move_cost", info.get("road_cost", 0.5)))
+	elif not is_vehicle and is_gully_hex(state, from) and is_gully_hex(state, to):
+		c = float(info.get("gully_move_cost", 1.0))
+	if not is_vehicle and state.has_wreck(to):
+		c += 0.5
 	return c
 
 
-## 以 goals 为源的 Dijkstra 距离场（地形代价，忽略单位与 ZOC）。返回 Vector2i -> float。
-## road_only=true 时只走公路格（车辆）。
-static func distance_field(state: BattleState, goals: Array[Vector2i], road_only: bool = false) -> Dictionary:
+## 有效掩护值（地形掩护 + 残骸 -1）
+static func effective_cover(state: BattleState, hex: Vector2i) -> int:
+	return state.cover_at(hex) + (-1 if state.has_wreck(hex) else 0)
+
+
+## 以 goals 为源的 Dijkstra 距离场（AP 代价，忽略单位与 ZOC）。返回 Vector2i -> float。
+static func distance_field(state: BattleState, goals: Array[Vector2i], road_only: bool = false, is_vehicle: bool = false) -> Dictionary:
 	var dist: Dictionary = {}
 	var open: Array[Vector2i] = []
 	for g: Vector2i in goals:
@@ -70,8 +85,9 @@ static func distance_field(state: BattleState, goals: Array[Vector2i], road_only
 				continue
 			if road_only and not is_road_hex(state, n):
 				continue
-			# 反向代价：从 n 走到 cur 的代价 = 进入 cur 的代价
-			var sc: float = step_cost(state, n, cur)
+			if is_vehicle and state.is_vehicle_blocked(n):
+				continue
+			var sc: float = step_cost(state, n, cur, is_vehicle)
 			if sc >= INF or not state.is_passable(n):
 				continue
 			var nd: float = best_d + sc
@@ -85,7 +101,7 @@ static func field_value(field: Dictionary, hex: Vector2i) -> float:
 	return float(field.get(hex, INF))
 
 
-# ---------------- 视线（规格 §3.5 的本地估计；真实判定以 sim 为准） ----------------
+# ---------------- 视线（本地估计；真实判定以 sim 为准） ----------------
 
 static func has_los(sim: BattleSim, a: Vector2i, b: Vector2i) -> bool:
 	if sim.has_method("has_los"):
@@ -110,112 +126,87 @@ static func estimate_los(state: BattleState, a: Vector2i, b: Vector2i) -> bool:
 	return true
 
 
-# ---------------- 期望估计 ----------------
+# ---------------- 纯 UoC2 战果汇总与移动预估 ----------------
 
-## 2d6 点数分布（36 种组合计数）
-static func dice_counts() -> Dictionary:
-	var out: Dictionary = {}
-	for d1: int in range(1, 7):
-		for d2: int in range(1, 7):
-			var s: int = d1 + d2
-			out[s] = int(out.get(s, 0)) + 1
-	return out
-
-
-## 从 AttackPreview 汇总：期望伤害、期望压制、击毁概率、钉死概率
+## 从 M1.5 AttackPreview 汇总：期望伤害、期望压制、击毁倾向、钉死倾向、击退/围歼/冲锋号/破警戒
 static func summarize_preview(p: AttackPreview, target: UnitState) -> Dictionary:
-	var e_dmg: float = 0.0
-	var e_supp: float = 0.0
+	var e_dmg: float = minf(float(p.expected_damage), float(target.strength))
+	var e_supp: float = minf(float(p.expected_suppression), maxf(0.0, 10.0 - float(target.suppression)))
 	var p_kill: float = 0.0
-	var p_pin: float = 0.0
-	var p_crit: float = 0.0
-	var p_hit: float = 0.0
-	for b: Dictionary in p.bands:
-		var pr: float = float(b.get("probability", 0.0))
-		var dmg: float = float(b.get("damage", 0))
-		var sup: float = float(b.get("suppression", 0))
-		e_dmg += pr * minf(dmg, float(target.strength))
-		e_supp += pr * minf(sup, maxf(0.0, 10.0 - float(target.suppression)))
-		if dmg >= float(target.strength) and dmg > 0.0:
-			p_kill += pr
-		if float(target.suppression) + sup >= 10.0:
-			p_pin += pr
-		if dmg > 0.0:
-			p_hit += pr
-		if StringName(str(b.get("band", ""))) == &"critical":
-			p_crit += pr
-	return {"e_dmg": e_dmg, "e_supp": e_supp, "p_kill": p_kill, "p_pin": p_pin, "p_crit": p_crit, "p_hit": p_hit}
+	if target.strength > 0:
+		if p.expected_damage_min >= target.strength:
+			p_kill = 1.0
+		elif p.expected_damage >= target.strength:
+			p_kill = 0.65
+		elif p.expected_damage_max >= target.strength:
+			p_kill = 0.25
+	var p_pin: float = 1.0 if (not target.pinned and target.suppression + p.expected_suppression >= 10) else 0.0
+	return {
+		"e_dmg": e_dmg,
+		"e_supp": e_supp,
+		"p_kill": p_kill,
+		"p_pin": p_pin,
+		"retreat_likely": p.retreat_likely,
+		"shatter_risk": p.shatter_risk,
+		"bugle_likely": p.bugle_likely,
+		"will_break_overwatch": p.will_break_overwatch,
+		"counter_damage": float(p.expected_counter_damage),
+		"net_odds": p.net_odds,
+	}
 
 
-## 在假想位置 from_hex 用 order 攻击 target 的近似期望伤害（用于移动规划；真实攻击用 preview_attack）
+## 在假想位置 from_hex 用 order 攻击 target 的 UoC2 近似期望（用于移动规划；真实攻击用 preview_attack）
 static func estimate_attack(state: BattleState, attacker: UnitState, from_hex: Vector2i, target: UnitState, order: StringName) -> Dictionary:
 	var odef: Dictionary = state.orders_table.get(String(order), state.orders_table.get(order, {}))
 	var rng: int = int(odef.get("range", 3))
 	var dist: int = HexUtil.distance(from_hex, target.hex)
 	if dist > rng or dist == 0:
-		return {"valid": false, "e_dmg": 0.0, "e_supp": 0.0, "p_hit": 0.0}
-	var mod: int = 0
+		return {"valid": false, "e_dmg": 0.0, "e_supp": 0.0, "net_odds": -5.0}
+	var atk_mult: float = float(odef.get("attack_mult", 1.0))
+	var atk_eff: float = attacker.effective_strength() * atk_mult
+	var def_eff: float = target.effective_strength() * maxf(0.1, target.def_mult)
+	var base_odds: float = clampf(log(atk_eff / maxf(1.0, def_eff)) / LOG_1_5, -4.0, 4.0)
+	var shifts: int = 0
 	if not bool(odef.get("ignores_cover", false)):
-		mod += state.cover_at(target.hex)
+		shifts += effective_cover(state, target.hex)
+		if target.entrenched:
+			shifts -= 1
+	elif target.has_tag(&"blockhouse"):
+		shifts -= 1
 	if state.elevation_at(from_hex) > state.elevation_at(target.hex) and state.elevation_at(from_hex) >= 1:
-		mod += 1
+		shifts += 1
 	if attacker.faction == &"enemy":
-		mod += 1
-	if attacker.suppression >= 5:
-		mod -= 1
+		shifts += 1
 	if attacker.is_dragging():
-		mod -= 1
+		shifts -= 1
 	if attacker.veterancy >= 2:
-		mod += 1
+		shifts += 1
 	if float(dist) > float(rng) / 2.0:
-		mod -= 1
-	if attacker.faction == &"player" and not attacker.has_fired:
-		mod += 2
+		shifts -= 1
+	if attacker.faction == &"player" and not attacker.has_fired and state.is_concealing(from_hex):
+		shifts += 2
+	if target.has_facing:
+		shifts += HexUtil.flank_shift(target.hex, target.facing, from_hex)
+	if order == &"melee" and attacker.has_tag(&"sword"):
+		shifts += 2
 	var flank: int = 0
 	for u: UnitState in state.active_units(attacker.faction):
 		if u.id != attacker.id and HexUtil.distance(u.hex, target.hex) == 1:
 			flank += 1
-	mod += mini(flank, 2)
+	shifts += mini(flank, 2)
+	var net_odds: float = clampf(base_odds + float(shifts) * 0.55, -5.0, 6.0)
 	var dmg_scale: float = float(odef.get("damage_scale", 1.0))
 	var supp_scale: float = float(odef.get("supp_scale", 1.0))
 	var supp_add: float = float(odef.get("supp_add", 0))
-	var counts: Dictionary = dice_counts()
-	var fp: float = float(attacker.firepower())
-	var e_dmg: float = 0.0
-	var e_supp: float = 0.0
-	var p_hit: float = 0.0
-	for s: int in counts.keys():
-		var pr: float = float(counts[s]) / 36.0
-		var band: Dictionary = band_for_total(state, s, s + mod)
-		var mult: float = float(band.get("damage_mult", 0.0))
-		var sup: float = float(band.get("supp", 0))
-		var dmg: float = roundf(mult * dmg_scale * fp)
-		e_dmg += pr * minf(dmg, float(target.strength))
-		if mult > 0.0 or sup > 0.0:
-			e_supp += pr * (sup * supp_scale + supp_add)
-		if mult > 0.0:
-			p_hit += pr
-	return {"valid": true, "e_dmg": e_dmg, "e_supp": e_supp, "p_hit": p_hit, "modifier": mod}
-
-
-static func band_for_total(state: BattleState, natural: int, total: int) -> Dictionary:
-	var bands: Array[Dictionary] = state.bands_table
-	if bands.is_empty():
-		return {}
-	if natural >= 12:
-		return bands[bands.size() - 1]
-	if natural <= 2:
-		return bands[0]
-	var chosen: Dictionary = bands[0]
-	for b: Dictionary in bands:
-		if total >= int(b.get("min_total", -99)):
-			chosen = b
-	return chosen
+	var dmg_ratio: float = clampf(0.16 + 0.085 * net_odds, 0.04, 0.72) * dmg_scale
+	var e_dmg: float = 0.0 if net_odds <= -3.5 else minf(float(target.strength), maxf(1.0, roundf(float(target.strength) * dmg_ratio)))
+	var e_supp: float = maxf(1.0, roundf((2.2 + 0.65 * net_odds) * supp_scale + supp_add))
+	return {"valid": true, "e_dmg": e_dmg, "e_supp": e_supp, "net_odds": net_odds, "shifts": shifts}
 
 
 # ---------------- 命令/目标辅助 ----------------
 
-## 从 get_legal_orders 取出攻击条目：[{order, ap, ammo, target_id}]
+## 从 get_legal_orders 取出攻击条目：[{order, ap: float, ammo: int, target_id: StringName}]
 static func attack_options(sim: BattleSim, unit_id: StringName) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for o: Dictionary in sim.get_legal_orders(unit_id):
@@ -223,15 +214,24 @@ static func attack_options(sim: BattleSim, unit_id: StringName) -> Array[Diction
 		if not (ids is Array) or (ids as Array).is_empty():
 			continue
 		for t: Variant in ids:
-			out.append({"order": StringName(str(o.get("order", ""))), "ap": int(o.get("ap", 1)), "ammo": int(o.get("ammo", 0)), "target_id": StringName(str(t))})
+			out.append({
+				"order": StringName(str(o.get("order", ""))),
+				"ap": float(o.get("ap", 2.0)),
+				"ammo": int(o.get("ammo", 0)),
+				"target_id": StringName(str(t)),
+			})
 	return out
 
 
-static func has_legal_order(sim: BattleSim, unit_id: StringName, order: StringName) -> bool:
+static func legal_order_entry(sim: BattleSim, unit_id: StringName, order: StringName) -> Dictionary:
 	for o: Dictionary in sim.get_legal_orders(unit_id):
 		if StringName(str(o.get("order", ""))) == order:
-			return true
-	return false
+			return o
+	return {}
+
+
+static func has_legal_order(sim: BattleSim, unit_id: StringName, order: StringName) -> bool:
+	return not legal_order_entry(sim, unit_id, order).is_empty()
 
 
 static func nearest_dist(hex: Vector2i, units: Array[UnitState]) -> int:
@@ -241,7 +241,7 @@ static func nearest_dist(hex: Vector2i, units: Array[UnitState]) -> int:
 	return best
 
 
-## hex 上的可视/可射击威胁：faction 方单位里能在射程(含 LOS 估计)打到 hex 的火力和
+## hex 上的可视/可射击威胁：按有效兵力评估，警戒伏击单位额外加成
 static func threat_at(state: BattleState, hex: Vector2i, shooters: Array[UnitState], max_range: int = 3) -> float:
 	var t: float = 0.0
 	for u: UnitState in shooters:
@@ -249,9 +249,13 @@ static func threat_at(state: BattleState, hex: Vector2i, shooters: Array[UnitSta
 		var r: int = max_range
 		if u.has_tag(&"mg"):
 			r = 5
-		if d <= r and d > 0 and estimate_los(state, u.hex, hex):
-			var w: float = 1.0 if d > 1 else 1.5
-			t += float(u.firepower()) * w
+		elif u.has_tag(&"grenadier"):
+			r = 4
+		if d <= r and d > 0 and (u.has_tag(&"grenadier") or estimate_los(state, u.hex, hex)):
+			var w: float = 1.0 if d > 1 else 1.4
+			if u.overwatch and (not u.has_facing or HexUtil.in_front_arc(u.hex, u.facing, hex)):
+				w *= 1.5
+			t += (u.effective_strength() / 20.0) * w
 	return t
 
 

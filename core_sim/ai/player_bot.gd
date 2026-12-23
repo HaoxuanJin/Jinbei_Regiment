@@ -1,13 +1,13 @@
 class_name PlayerBot
 extends RefCounted
-## 脚本化玩家 bot（仅测试 / autobattle 用）。只经 BattleSim 公共 API 行动。
+## 脚本化玩家 bot（M1.5：6 AP 统一池 + 纯 UoC2 结算 + 警戒伏击/破路/掘壕/拖拽全流程）。
+## 仅测试 / autobattle 用；只经 BattleSim 公共 API 行动。
 ## 风格：
-##  &"careful"  —— 等车队完全进入伏击圈再齐发；省弹、重掩护、少碰炮楼；拿到炮就撤。
-##  &"greedy"   —— 炮车进圈即动手；第二个步兵连顺手拖粮弹箱；会打炮楼。
-##  &"reckless" —— 见车就打、爱白刃、不惜弹药与警戒、拖到很晚才撤。
-## 全流程：伏击 → 歼灭车队 → 步兵连挂钩拖拽步兵炮 → 撤离。
+##  &"careful"  —— 等车队入伏击圈齐发；善用破路/掩体/警戒/破敌警戒；拿到炮就撤。
+##  &"greedy"   —— 炮车进圈即动手；顺手破路/拖粮弹箱；会打炮楼。
+##  &"reckless" —— 首回合压出阵地抢攻、爱白刃、不顾掩护与警戒、拖到很晚才撤。
 
-const MAX_COMMANDS: int = 80
+const MAX_COMMANDS: int = 100
 
 static var last_phase_commands: int = 0
 static var last_phase_rejections: int = 0
@@ -56,21 +56,24 @@ static func style_params(style: StringName) -> Dictionary:
 	match style:
 		&"careful":
 			return {
-				"w_cover": 1.2, "w_danger": 0.35, "w_ammo": 1.2, "w_alert": 0.5, "w_own_loss": 1.0,
-				"w_blockhouse": 0.25, "w_supply": 1.0, "melee_bias": 0.0, "min_attack": 1.2,
+				"w_cover": 1.3, "w_danger": 0.4, "w_ammo": 1.1, "w_alert": 0.4, "w_own_loss": 1.0,
+				"w_blockhouse": 0.3, "w_supply": 1.0, "melee_bias": 0.0, "min_attack": 0.9,
 				"spring_units": 3, "spring_gun_units": 2, "crates": &"near", "linger_round": 0,
+				"use_sabotage": true, "use_overwatch": true, "use_entrench": true,
 			}
 		&"greedy":
 			return {
-				"w_cover": 0.9, "w_danger": 0.22, "w_ammo": 0.8, "w_alert": 0.25, "w_own_loss": 0.7,
-				"w_blockhouse": 0.7, "w_supply": 1.8, "melee_bias": 0.5, "min_attack": 0.8,
+				"w_cover": 0.9, "w_danger": 0.22, "w_ammo": 0.7, "w_alert": 0.2, "w_own_loss": 0.65,
+				"w_blockhouse": 0.75, "w_supply": 1.8, "melee_bias": 0.6, "min_attack": 0.6,
 				"spring_units": 2, "spring_gun_units": 1, "crates": &"all", "linger_round": 10,
+				"use_sabotage": true, "use_overwatch": true, "use_entrench": false,
 			}
 		_:
 			return {
 				"w_cover": 0.1, "w_danger": 0.0, "w_ammo": 0.1, "w_alert": 0.0, "w_own_loss": 0.05,
 				"w_blockhouse": 2.2, "w_supply": 1.4, "melee_bias": 3.0, "min_attack": 0.15,
 				"spring_units": 0, "spring_gun_units": 0, "crates": &"none", "linger_round": 13,
+				"use_sabotage": false, "use_overwatch": false, "use_entrench": false,
 			}
 
 
@@ -86,9 +89,9 @@ static func play_phase(sim: BattleSim, style: StringName) -> void:
 
 static func _play(ph: Phase) -> void:
 	if _ambush_pending(ph) and not _should_spring(ph):
-		return  # 继续潜伏：不动、不开火
+		return
 	_assign_roles(ph)
-	for _pass: int in range(6):
+	for _pass: int in range(8):
 		var any: bool = false
 		for u: UnitState in _ordered_units(ph):
 			if ph.state.over or not ph.can_issue():
@@ -97,6 +100,12 @@ static func _play(ph: Phase) -> void:
 				any = true
 		if not any:
 			break
+	for u2: UnitState in _ordered_units(ph):
+		if ph.state.over or not ph.can_issue():
+			return
+		if not u2.is_active() or u2.ap < 2.0 or int(ph.failed.get(u2.id, 0)) >= 3:
+			continue
+		_finish_unit(ph, u2)
 
 
 # ---------------- 伏击 ----------------
@@ -120,7 +129,7 @@ static func _convoy_lead_index(ph: Phase) -> int:
 
 static func _should_spring(ph: Phase) -> bool:
 	if ph.style == &"reckless":
-		return true  # 莽夫不潜伏，首回合直接压出阵地抢攻
+		return true
 	var units_with_target: int = 0
 	var gun_units: int = 0
 	var any_target: bool = false
@@ -144,7 +153,7 @@ static func _should_spring(ph: Phase) -> bool:
 	var lead: int = _convoy_lead_index(ph)
 	var route_len: int = ph.state.convoy_route.size()
 	if lead >= route_len - 7:
-		return true  # 车队快出伏击圈了，必须动手
+		return true
 	if gun_units >= int(ph.p["spring_gun_units"]) and units_with_target >= mini(2, int(ph.p["spring_units"])):
 		return true
 	return units_with_target >= int(ph.p["spring_units"])
@@ -208,60 +217,97 @@ static func _ordered_units(ph: Phase) -> Array[UnitState]:
 
 static func _order_key(ph: Phase, u: UnitState) -> int:
 	if not u.has_fired:
-		return 0           # 伏击首击优先
+		return 0
 	if u.has_tag(&"mg"):
-		return 1           # 机枪先压制，给白刃创造条件
+		return 1
 	if ph.roles.has(u.id):
 		return 3
 	return 2
 
 
-# ---------------- 单位单步决策 ----------------
+# ---------------- 单位单步决策（6 AP） ----------------
 
 static func _act_one(ph: Phase, u: UnitState) -> bool:
-	if not u.is_active() or u.ap <= 0 or int(ph.failed.get(u.id, 0)) >= 3:
+	if not u.is_active() or u.ap < 0.5 or int(ph.failed.get(u.id, 0)) >= 3:
 		return false
 	var state: BattleState = ph.state
-	# 1) 撤离
-	if state.is_extraction_hex(u.hex) and _wants_extract(ph, u) and not u.pinned:
+	# 1) 撤离（2 AP）
+	if state.is_extraction_hex(u.hex) and _wants_extract(ph, u) and not u.pinned and u.ap >= 2.0:
 		if ph.run({"type": "extract", "unit": u.id}):
 			return true
 	# 2) 正在拖拽：向撤离区
 	if u.is_dragging():
 		return _act_dragger(ph, u)
-	# 3) 拖拽任务：去挂钩
+	# 3) 拖拽任务：去挂钩（2 AP）
 	if ph.roles.has(u.id):
 		var aid: StringName = ph.roles[u.id]
 		var a: Dictionary = state.get_asset(aid)
 		var ah: Vector2i = a.get("hex", Vector2i.ZERO)
-		if HexUtil.distance(u.hex, ah) <= 1 and not u.pinned:
+		if HexUtil.distance(u.hex, ah) <= 1 and not u.pinned and u.ap >= 2.0:
 			if ph.run({"type": "drag_attach", "unit": u.id, "asset": aid}):
 				return true
-		elif not u.pinned:
+		elif not u.pinned and u.ap >= 1.0:
 			var goals: Array[Vector2i] = [ah]
 			for n: Vector2i in HexUtil.neighbors(ah):
 				if state.is_passable(n):
 					goals.append(n)
 			if _move_toward(ph, u, AIUtil.distance_field(state, goals), true):
 				return true
-		# 去不了就照常作战
 	# 4) 撤出战场
 	if _should_head_out(ph, u):
 		if state.is_extraction_hex(u.hex):
-			return false  # 等撤离区开放
-		if not u.pinned and _move_toward(ph, u, ph.ext_field, false):
+			return false
+		if not u.pinned and u.ap >= 1.0 and _move_toward(ph, u, ph.ext_field, false):
 			return true
 		return _try_attack(ph, u, 0.5)
-	# 5) 作战
-	if _try_attack(ph, u, float(ph.p["min_attack"])):
+	# 5) 破坏公路（2 AP）：车队仍在西侧且相邻有公路格 → 阻断车队东逃
+	if bool(ph.p["use_sabotage"]) and u.ap >= 2.0 and not u.pinned:
+		if _try_sabotage_road(ph, u):
+			return true
+	# 6) 作战：攻击或机动占位
+	if u.ap >= 2.0 and _try_attack(ph, u, float(ph.p["min_attack"])):
 		return true
-	if not u.pinned and _engage_move(ph, u):
+	if not u.pinned and u.ap >= 1.0 and _engage_move(ph, u):
 		return true
 	return false
 
 
-static func _gun_done(ph: Phase) -> bool:
-	return ph.state.objective_state(&"capture_gun") != &"active" and ph.state.objective_state(&"capture_gun") != &""
+static func _finish_unit(ph: Phase, u: UnitState) -> void:
+	if u.ap < 2.0 or u.pinned:
+		return
+	if bool(ph.p["use_overwatch"]) and not u.overwatch and not u.is_dragging() and u.ammo >= 1:
+		if AIUtil.has_legal_order(ph.sim, u.id, &"overwatch"):
+			var enemies: Array[UnitState] = ph.state.active_units(&"enemy")
+			if AIUtil.nearest_dist(u.hex, enemies) <= 6:
+				if ph.run({"type": "overwatch", "unit": u.id}):
+					return
+	if bool(ph.p["use_entrench"]) and not u.entrenched and not u.is_dragging():
+		if AIUtil.has_legal_order(ph.sim, u.id, &"entrench"):
+			var enemies2: Array[UnitState] = ph.state.active_units(&"enemy")
+			if AIUtil.nearest_dist(u.hex, enemies2) <= 5:
+				if ph.run({"type": "entrench", "unit": u.id}):
+					return
+	if u.suppression >= 3:
+		ph.run({"type": "hold", "unit": u.id})
+
+
+static func _try_sabotage_road(ph: Phase, u: UnitState) -> bool:
+	var state: BattleState = ph.state
+	var entry: Dictionary = AIUtil.legal_order_entry(ph.sim, u.id, &"sabotage_road")
+	if entry.is_empty():
+		return false
+	var lead: int = _convoy_lead_index(ph)
+	if lead < 0:
+		return false
+	var targets: Variant = entry.get("valid_targets", [])
+	if not (targets is Array):
+		return false
+	for tv: Variant in targets:
+		var rh: Vector2i = tv
+		var ridx: int = state.convoy_route.find(rh)
+		if ridx > lead and ridx <= lead + 4:
+			return ph.run({"type": "sabotage_road", "unit": u.id, "hex": rh})
+	return false
 
 
 static func _wants_extract(ph: Phase, u: UnitState) -> bool:
@@ -276,7 +322,7 @@ static func _wants_extract(ph: Phase, u: UnitState) -> bool:
 
 static func _rounds_to_extract(ph: Phase, u: UnitState) -> float:
 	var d: float = AIUtil.field_value(ph.ext_field, u.hex)
-	var per_round: float = maxf(1.0, u.effective_mp() * float(u.max_ap))
+	var per_round: float = maxf(1.0, u.effective_max_ap())
 	return d / per_round
 
 
@@ -284,7 +330,6 @@ static func _should_head_out(ph: Phase, u: UnitState) -> bool:
 	var state: BattleState = ph.state
 	var r: int = state.current_round
 	var need: float = _rounds_to_extract(ph, u)
-	# 时间压力：不走就要被合围
 	var gun_moving: bool = false
 	for q: UnitState in state.active_units(&"player"):
 		if q.is_dragging() and AIUtil.asset_kind(state, q.dragging) == "type92_gun":
@@ -301,7 +346,6 @@ static func _should_head_out(ph: Phase, u: UnitState) -> bool:
 		&"greedy":
 			if r >= int(ph.p["linger_round"]):
 				return true
-			# 还有粮弹箱在图上且有步兵连可拖 → 非拖拽单位继续掩护
 			return state.map_assets(true).is_empty()
 		_:
 			if r >= int(ph.p["linger_round"]):
@@ -316,41 +360,44 @@ static func _is_badly_hurt(u: UnitState) -> bool:
 static func _act_dragger(ph: Phase, u: UnitState) -> bool:
 	var state: BattleState = ph.state
 	if state.is_extraction_hex(u.hex):
-		if not u.pinned and ph.run({"type": "extract", "unit": u.id}):
+		if not u.pinned and u.ap >= 2.0 and ph.run({"type": "extract", "unit": u.id}):
 			return true
-		return _try_attack(ph, u, 0.5)
+		if u.ap >= 2.0:
+			return _try_attack(ph, u, 0.5)
+		return false
 	if u.pinned:
-		return _try_attack(ph, u, 0.3)
-	if _move_toward(ph, u, ph.ext_field, true):
+		return _try_attack(ph, u, 0.3) if u.ap >= 2.0 else false
+	if u.ap >= 1.0 and _move_toward(ph, u, ph.ext_field, true):
 		return true
-	return _try_attack(ph, u, 0.3)
+	if u.ap >= 2.0:
+		return _try_attack(ph, u, 0.3)
+	return false
 
 
-# ---------------- 攻击 ----------------
+# ---------------- UoC2 攻击评分 ----------------
 
 static func _target_weight(ph: Phase, e: UnitState) -> float:
 	var state: BattleState = ph.state
 	var w: float = 1.0
 	match e.template:
 		&"jp_truck_gun":
-			w = 3.0
+			w = 3.2
 			var ridx: int = state.convoy_route.find(e.hex)
 			if ridx >= 9:
-				w = 5.0
+				w = 5.5
 		&"jp_truck_supply":
 			w = float(ph.p["w_supply"])
 		&"jp_sidecar":
-			w = 1.3
+			w = 1.5
 		&"jp_escort_squad":
-			w = 1.6
+			w = 1.7
 		&"jp_blockhouse":
 			w = float(ph.p["w_blockhouse"])
 		&"jp_motor_squad":
-			w = 1.3
-	# 威胁拖拽者的敌人
+			w = 1.4
 	for q: UnitState in state.active_units(&"player"):
 		if q.is_dragging() and HexUtil.distance(q.hex, e.hex) <= 3:
-			w += 0.8
+			w += 0.9
 			break
 	return w
 
@@ -364,28 +411,35 @@ static func _attack_value(ph: Phase, u: UnitState, opt: Dictionary) -> Dictionar
 		return {"valid": false}
 	var s: Dictionary = AIUtil.summarize_preview(pv, tgt)
 	var tw: float = _target_weight(ph, tgt)
-	var v: float = tw * (float(s["e_dmg"]) + 0.4 * float(s["e_supp"]))
-	v += float(s["p_kill"]) * (6.0 + 0.2 * float(tgt.start_strength)) * tw
+	var v: float = tw * (float(s["e_dmg"]) + 0.45 * float(s["e_supp"]))
+	v += float(s["p_kill"]) * (7.0 + 0.22 * float(tgt.start_strength)) * tw
 	if not tgt.pinned:
-		v += float(s["p_pin"]) * 3.0
-	# 成本：弹药、警戒、白刃反击
+		v += float(s["p_pin"]) * 3.5
+	if bool(s["shatter_risk"]):
+		v += 10.0 * tw
+	elif bool(s["retreat_likely"]):
+		v += 2.8 * tw
+	if bool(s["bugle_likely"]):
+		v += 3.5
+	if bool(s["will_break_overwatch"]):
+		v += 6.0
 	var ammo_cost: int = pv.ammo_cost
 	var scarcity: float = 1.0 + (1.0 if u.ammo - ammo_cost <= 1 else 0.0)
 	v -= float(ammo_cost) * float(ph.p["w_ammo"]) * scarcity
 	var odef: Dictionary = ph.state.orders_table.get(String(opt["order"]), {})
 	v -= float(odef.get("alert", 0)) * float(ph.p["w_alert"])
 	if opt["order"] == &"melee":
-		v -= float(pv.counter_damage) * float(ph.p["w_own_loss"])
+		v -= float(s["counter_damage"]) * float(ph.p["w_own_loss"])
 		v += float(ph.p["melee_bias"])
-	var ap: int = maxi(1, pv.ap_cost if pv.ap_cost > 0 else int(opt["ap"]))
-	return {"valid": true, "value": v, "per_ap": v / float(ap)}
+	var ap: float = maxf(1.0, pv.ap_cost if pv.ap_cost > 0.0 else float(opt["ap"]))
+	return {"valid": true, "value": v, "per_ap": v / ap}
 
 
 static func _try_attack(ph: Phase, u: UnitState, min_per_ap: float) -> bool:
 	var best: Dictionary = {}
 	var best_v: float = -AIUtil.INF
 	for opt: Dictionary in AIUtil.attack_options(ph.sim, u.id):
-		if int(opt["ap"]) > u.ap:
+		if float(opt["ap"]) > u.ap + 1e-4:
 			continue
 		var r: Dictionary = _attack_value(ph, u, opt)
 		if not bool(r.get("valid", false)):
@@ -399,7 +453,7 @@ static func _try_attack(ph: Phase, u: UnitState, min_per_ap: float) -> bool:
 	return ph.run({"type": "attack", "unit": u.id, "order": best["order"], "target": best["target_id"]})
 
 
-# ---------------- 移动 ----------------
+# ---------------- 移动（6 AP 多段组合 + 朝向侧翼） ----------------
 
 static func _move_toward(ph: Phase, u: UnitState, field: Dictionary, careful_of_danger: bool) -> bool:
 	var reach: Dictionary = ph.sim.get_reachable(u.id)
@@ -418,9 +472,9 @@ static func _move_toward(ph: Phase, u: UnitState, field: Dictionary, careful_of_
 		var fv: float = AIUtil.field_value(field, h)
 		if fv >= cur:
 			continue
-		var s: float = (cur - fv) * 2.0 - float(ph.state.cover_at(h)) * 0.3
+		var s: float = (cur - fv) * 2.0 - float(AIUtil.effective_cover(ph.state, h)) * 0.35
 		if careful_of_danger:
-			s -= AIUtil.threat_at(ph.state, h, enemies) * float(ph.p["w_danger"]) * 0.5
+			s -= AIUtil.threat_at(ph.state, h, enemies) * float(ph.p["w_danger"]) * 0.55
 		if s > best_s:
 			best_s = s
 			best_h = h
@@ -442,33 +496,35 @@ static func _focus_enemy(ph: Phase, u: UnitState) -> UnitState:
 	return best
 
 
-static func _position_score(ph: Phase, u: UnitState, h: Vector2i, focus: UnitState, ap_after: int, dragger: UnitState) -> float:
+static func _position_score(ph: Phase, u: UnitState, h: Vector2i, focus: UnitState, ap_after: float, dragger: UnitState) -> float:
 	var state: BattleState = ph.state
 	var enemies: Array[UnitState] = state.active_units(&"enemy")
-	var s: float = -float(state.cover_at(h)) * float(ph.p["w_cover"])
+	var s: float = -float(AIUtil.effective_cover(state, h)) * float(ph.p["w_cover"])
 	s -= AIUtil.threat_at(state, h, enemies) * float(ph.p["w_danger"])
 	var best_att: float = 0.0
-	if ap_after >= 1 and u.ammo > 0:
+	if ap_after >= 2.0 and u.ammo > 0:
 		var order: StringName = &"feint"
-		if not u.has_fired and state.is_concealing(h) and ap_after >= 2:
+		if not u.has_fired and state.is_concealing(h) and ap_after >= 3.0:
 			order = &"ambush"
-		elif ap_after >= 2:
+		elif ap_after >= 3.0:
 			order = &"mg_suppress" if u.has_tag(&"mg") else &"volley"
 		for e: UnitState in enemies:
 			var est: Dictionary = AIUtil.estimate_attack(state, u, h, e, order)
 			if not bool(est.get("valid", false)) or not AIUtil.estimate_los(state, h, e.hex):
 				continue
-			best_att = maxf(best_att, _target_weight(ph, e) * (float(est["e_dmg"]) + 0.4 * float(est["e_supp"])))
+			best_att = maxf(best_att, _target_weight(ph, e) * (float(est["e_dmg"]) + 0.45 * float(est["e_supp"])))
 	s += best_att
 	if focus != null:
 		var d: int = HexUtil.distance(h, focus.hex)
 		s -= float(d) * 0.5
+		if focus.has_facing and d <= 3:
+			s += float(HexUtil.flank_shift(focus.hex, focus.facing, h)) * 0.75
 		if d == 1:
 			var mates: int = 0
 			for q: UnitState in state.active_units(&"player"):
 				if q.id != u.id and HexUtil.distance(q.hex, focus.hex) == 1:
 					mates += 1
-			s += 0.6 * float(mini(mates, 2)) + float(ph.p["melee_bias"]) * 0.5
+			s += 0.65 * float(mini(mates, 2)) + float(ph.p["melee_bias"]) * 0.5
 	if dragger != null and dragger.id != u.id:
 		var dd: int = HexUtil.distance(h, dragger.hex)
 		s -= float(maxi(0, dd - 2)) * 0.7
@@ -493,10 +549,12 @@ static func _engage_move(ph: Phase, u: UnitState) -> bool:
 		var h: Vector2i = hv
 		if h == u.hex or ph.state.unit_at(h) != null or not ph.state.in_bounds(h):
 			continue
-		var s: float = _position_score(ph, u, h, focus, u.ap - 1, dragger)
+		var cost: float = float(reach[h])
+		var ap_after: float = maxf(0.0, u.ap - cost)
+		var s: float = _position_score(ph, u, h, focus, ap_after, dragger)
 		if s > best_s:
 			best_s = s
 			best_h = h
-	if best_h == u.hex or best_s < cur_s + 0.3:
+	if best_h == u.hex or best_s < cur_s + 0.35:
 		return false
 	return ph.run({"type": "move", "unit": u.id, "to": best_h})

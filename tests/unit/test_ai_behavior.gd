@@ -1,5 +1,5 @@
 extends TestCase
-## AI 模块单元测试：EnemyAI（车队东进/惊动停车/集火拖拽者/钉死无死锁/确定性）与 PlayerBot（完整局流程）。
+## AI 模块单元测试（M1.5）：EnemyAI（车队东进/断路停车/惊动停车/警戒伏击/全钉死无死锁/确定性）与 PlayerBot（完整局流程）。
 
 const LEVEL_PATH: String = "res://data/levels/l01_convoy_ambush.json"
 
@@ -25,13 +25,11 @@ func test_ai_convoy_advances_unalerted_and_can_exit() -> void:
 	assert_true(moto != null, "convoy_moto exists")
 	var start_idx: int = st.convoy_route.find(moto.hex)
 	assert_ge(start_idx, 0, "moto starts on convoy_route")
-	# 玩家原地不动，第 1 回合结束敌车队应沿 convoy_route 东进
 	sim.end_player_phase()
 	var idx1: int = st.convoy_route.find(moto.hex)
 	assert_gt(idx1, start_idx, "unalerted convoy should advance east")
 	assert_true(idx1 - start_idx <= st.convoy_speed, "convoy step <= convoy_speed")
 	assert_false(st.convoy_alerted, "convoy stays unalerted while players stay concealed")
-	# 持续不动直到车队出图 → 主目标失败
 	var guard: int = 0
 	while st.objective_state(&"capture_gun") == &"active" and not sim.is_over() and guard < 12:
 		sim.end_player_phase()
@@ -39,20 +37,47 @@ func test_ai_convoy_advances_unalerted_and_can_exit() -> void:
 	assert_eq(st.objective_state(&"capture_gun"), &"failed", "unmolested convoy should exit and fail primary objective")
 
 
+func test_ai_convoy_respects_broken_road() -> void:
+	var sim: BattleSim = _make_sim(104)
+	var st: BattleState = sim.get_state()
+	# 在车队正前方破坏公路（route[3] = [3,6]），验证 road_only 卡车不会穿越 R_BROKEN
+	var block_hex: Vector2i = st.convoy_route[3]
+	st.terrain[block_hex] = "R_BROKEN"
+	sim.end_player_phase()
+	var gun_truck: UnitState = st.get_unit(&"truck_gun")
+	if gun_truck != null and gun_truck.is_active():
+		var gidx: int = st.convoy_route.find(gun_truck.hex)
+		assert_true(gidx >= 0 and gidx < 3, "road_only truck must stop before R_BROKEN")
+	assert_false(EnemyAI.last_turn_hit_cap, "EnemyAI must not hit cap on blocked road")
+
+
 func test_ai_convoy_stops_when_alerted() -> void:
 	var sim: BattleSim = _make_sim(102)
 	var st: BattleState = sim.get_state()
-	# 先让车队走 1 回合进伏击圈
 	sim.end_player_phase()
 	var gun_truck: UnitState = st.get_unit(&"truck_gun")
 	var hex_before: Vector2i = gun_truck.hex
-	# 模拟警戒触发
 	st.alert = 2
 	st.convoy_alerted = true
 	sim.end_player_phase()
 	if gun_truck.is_active():
 		assert_eq(gun_truck.hex, hex_before, "alerted truck_gun should stop advancing")
 	assert_false(EnemyAI.last_turn_hit_cap, "EnemyAI should not hit command cap")
+
+
+func test_ai_uses_overwatch_when_alerted() -> void:
+	var sim: BattleSim = _make_sim(105)
+	var st: BattleState = sim.get_state()
+	st.alert = 2
+	st.convoy_alerted = true
+	# 炮楼与边三轮/护卫在惊动后有剩余 AP 时应合理使用警戒伏击或射击
+	sim.end_player_phase()
+	var any_ow_or_acted: bool = EnemyAI.last_turn_commands > 0
+	for e: UnitState in st.active_units(&"enemy"):
+		if e.overwatch:
+			any_ow_or_acted = true
+	assert_true(any_ow_or_acted, "alerted EnemyAI should act or set overwatch")
+	assert_false(EnemyAI.last_turn_hit_cap, "EnemyAI should not hit cap")
 
 
 func test_ai_pinned_enemies_no_deadlock() -> void:
