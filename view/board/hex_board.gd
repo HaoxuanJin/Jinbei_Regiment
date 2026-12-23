@@ -1,6 +1,6 @@
 class_name HexBoard
 extends Node3D
-## 程序化低多边形六角地形沙盘：带厚度的地形块 + 装饰 + 高亮层 + 拾取碰撞。
+## M2.5 连续起伏真实 3D 地形网格 + 极淡贴地战术六角网格线 + 装饰/村院/残骸/高亮层/拾取碰撞。
 
 const TILE_R: float = 0.985
 const PICK_LAYER: int = 1
@@ -8,12 +8,18 @@ const PICK_LAYER: int = 1
 var width: int = 0
 var height: int = 0
 var codes: Dictionary = {}          # Vector2i -> String
-var tiles: Dictionary = {}          # Vector2i -> Node3D
+var tiles: Dictionary = {}          # Vector2i -> Node3D（每格装饰与拾取碰撞）
 var extraction: Array[Vector2i] = []
 var extraction_open: bool = false
 
+var _terrain_mi: MeshInstance3D
+var _grid_mi: MeshInstance3D
 var _mat_terrain: StandardMaterial3D
+var _mat_deco: StandardMaterial3D
 var _mat_water: StandardMaterial3D
+var _mat_grid: StandardMaterial3D
+var _noise: FastNoiseLite = FastNoiseLite.new()
+
 var _overlay_root: Node3D
 var _ext_root: Node3D
 var _wreck_root: Node3D
@@ -22,8 +28,8 @@ var _hover: MeshInstance3D
 var _lock_reticle: Node3D
 var _path_points: Array[Vector3] = []
 var _path_dots: Array[MeshInstance3D] = []
-var _pools: Dictionary = {}         # name -> Array[MeshInstance3D]
-var _pool_used: Dictionary = {}     # name -> int
+var _pools: Dictionary = {}
+var _pool_used: Dictionary = {}
 var _fill_mesh: ArrayMesh
 var _ring_mesh: ArrayMesh
 var _dash_mesh: ArrayMesh
@@ -31,30 +37,40 @@ var _dot_mesh: SphereMesh
 var _seg_mesh: BoxMesh
 var _mats: Dictionary = {}
 var _time: float = 0.0
+var _bounds_min: Vector3 = Vector3.ZERO
+var _bounds_max: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
-	_mat_terrain = MeshKit.vertex_material(0.95)
-	var noise: FastNoiseLite = FastNoiseLite.new()
-	noise.frequency = 0.08
+	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_noise.seed = 1939
+	_noise.frequency = 0.22
+	_noise.fractal_octaves = 3
+
+	_mat_terrain = MeshKit.vertex_material(0.96)
+	var n2: FastNoiseLite = FastNoiseLite.new()
+	n2.frequency = 0.14
+	n2.fractal_octaves = 4
 	var tex: NoiseTexture2D = NoiseTexture2D.new()
-	tex.noise = noise
+	tex.noise = n2
 	tex.seamless = true
 	tex.width = 256
 	tex.height = 256
 	var grad: Gradient = Gradient.new()
-	grad.set_color(0, Color(0.82, 0.82, 0.82))
-	grad.set_color(1, Color(1.0, 1.0, 1.0))
+	grad.set_color(0, Color(0.84, 0.83, 0.80))
+	grad.set_color(1, Color(1.0, 0.99, 0.97))
 	tex.color_ramp = grad
 	_mat_terrain.albedo_texture = tex
 	_mat_terrain.uv1_triplanar = true
 	_mat_terrain.uv1_world_triplanar = true
-	_mat_terrain.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	_mat_water = MeshKit.color_material(Color(0.20, 0.30, 0.34), 0.12, 0.05)
-	_mat_water.albedo_color = Color(0.17, 0.27, 0.31)
+	_mat_terrain.uv1_scale = Vector3(0.55, 0.55, 0.55)
+	_mat_deco = MeshKit.vertex_material(0.92)
+	_mat_water = MeshKit.color_material(Color(0.14, 0.22, 0.25), 0.18, 0.08)
+	_mat_grid = MeshKit.unshaded_material(Color(0.82, 0.78, 0.68, 0.16))
+
 	_fill_mesh = _make_fill_mesh(0.84)
-	_ring_mesh = _make_ring_mesh(0.78, 0.9, false)
-	_dash_mesh = _make_ring_mesh(0.80, 0.9, true)
+	_ring_mesh = _make_ring_mesh(0.78, 0.90, false)
+	_dash_mesh = _make_ring_mesh(0.80, 0.90, true)
 	_dot_mesh = SphereMesh.new()
 	_dot_mesh.radius = 0.08
 	_dot_mesh.height = 0.16
@@ -62,24 +78,28 @@ func _ready() -> void:
 	_dot_mesh.rings = 4
 	_seg_mesh = BoxMesh.new()
 	_seg_mesh.size = Vector3(0.085, 0.03, 1.0)
-	_mats["reach"] = MeshKit.unshaded_material(Color(0.25, 0.55, 1.0, 0.40))
-	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.18, 0.12, 0.58))
-	_mats["range_los"] = MeshKit.unshaded_material(Color(0.35, 0.88, 0.95, 0.65))
-	_mats["range_atk"] = MeshKit.unshaded_material(Color(1.0, 0.42, 0.35, 0.62))
-	_mats["range_blocked"] = MeshKit.unshaded_material(Color(0.55, 0.55, 0.58, 0.55))
+
+	_mats["reach"] = MeshKit.unshaded_material(Color(0.28, 0.58, 0.95, 0.36))
+	_mats["deploy"] = MeshKit.unshaded_material(Color(0.30, 0.78, 0.42, 0.42))
+	_mats["convoy_route"] = MeshKit.unshaded_material(Color(0.95, 0.48, 0.18, 0.82))
+	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.18, 0.12, 0.56))
+	_mats["range_los"] = MeshKit.unshaded_material(Color(0.35, 0.88, 0.95, 0.55))
+	_mats["range_atk"] = MeshKit.unshaded_material(Color(1.0, 0.42, 0.35, 0.58))
+	_mats["range_blocked"] = MeshKit.unshaded_material(Color(0.55, 0.55, 0.58, 0.48))
 	_mats["threat_1"] = MeshKit.unshaded_material(Color(0.95, 0.25, 0.18, 0.24))
 	_mats["threat_2"] = MeshKit.unshaded_material(Color(0.88, 0.08, 0.06, 0.46))
-	_mats["enemy_range"] = MeshKit.unshaded_material(Color(1.0, 0.35, 0.18, 0.36))
-	_mats["overwatch_zone"] = MeshKit.unshaded_material(Color(1.0, 0.52, 0.08, 0.85))
+	_mats["enemy_range"] = MeshKit.unshaded_material(Color(1.0, 0.35, 0.18, 0.34))
+	_mats["overwatch_zone"] = MeshKit.unshaded_material(Color(1.0, 0.52, 0.08, 0.82))
 	_mats["sabotage"] = MeshKit.unshaded_material(Color(0.98, 0.72, 0.20, 0.55))
-	_mats["zoc"] = MeshKit.unshaded_material(Color(1.0, 0.55, 0.1, 0.85))
-	_mats["drag"] = MeshKit.unshaded_material(Color(0.95, 0.85, 0.3, 0.55))
+	_mats["zoc"] = MeshKit.unshaded_material(Color(1.0, 0.55, 0.10, 0.82))
+	_mats["drag"] = MeshKit.unshaded_material(Color(0.95, 0.85, 0.30, 0.55))
 	_mats["path"] = MeshKit.unshaded_material(Color(1.0, 0.94, 0.62, 0.96))
-	_mats["hover"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.7, 0.9))
-	_mats["select"] = MeshKit.unshaded_material(Color(0.4, 0.9, 1.0, 0.95))
-	_mats["warn"] = MeshKit.unshaded_material(Color(1.0, 0.12, 0.08, 0.6))
-	_mats["ext_closed"] = MeshKit.unshaded_material(Color(0.45, 0.85, 0.45, 0.8))
-	_mats["ext_open"] = MeshKit.unshaded_material(Color(0.4, 1.0, 0.45, 0.35))
+	_mats["hover"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.70, 0.88))
+	_mats["select"] = MeshKit.unshaded_material(Color(0.40, 0.90, 1.0, 0.95))
+	_mats["warn"] = MeshKit.unshaded_material(Color(1.0, 0.12, 0.08, 0.58))
+	_mats["ext_closed"] = MeshKit.unshaded_material(Color(0.45, 0.85, 0.45, 0.75))
+	_mats["ext_open"] = MeshKit.unshaded_material(Color(0.40, 1.0, 0.45, 0.34))
+
 	_overlay_root = Node3D.new()
 	_overlay_root.name = "Overlays"
 	add_child(_overlay_root)
@@ -127,7 +147,7 @@ func _build_lock_reticle() -> void:
 	tm.rings = 24
 	tm.ring_segments = 4
 	ring.mesh = tm
-	ring.material_override = MeshKit.emissive_material(Color(1.0, 0.35, 0.2), 2.8)
+	ring.material_override = MeshKit.emissive_material(Color(1.0, 0.35, 0.20), 2.8)
 	_lock_reticle.add_child(ring)
 	_overlay_root.add_child(_lock_reticle)
 
@@ -148,12 +168,9 @@ func hide_lock_reticle() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var pulse: float = 0.5 + 0.5 * sin(_time * 3.0)
-	var m: StandardMaterial3D = _mats["ext_open"]
-	m.albedo_color.a = 0.22 + 0.25 * pulse
-	var w: StandardMaterial3D = _mats["warn"]
-	w.albedo_color.a = 0.25 + 0.45 * pulse
-	var a: StandardMaterial3D = _mats["attack"]
-	a.albedo_color.a = 0.4 + 0.25 * pulse
+	(_mats["ext_open"] as StandardMaterial3D).albedo_color.a = 0.22 + 0.24 * pulse
+	(_mats["warn"] as StandardMaterial3D).albedo_color.a = 0.25 + 0.42 * pulse
+	(_mats["attack"] as StandardMaterial3D).albedo_color.a = 0.38 + 0.25 * pulse
 	if _lock_reticle and _lock_reticle.visible:
 		_lock_reticle.rotation.y += delta * 2.2
 		_lock_reticle.scale = Vector3.ONE * (1.0 + 0.06 * sin(_time * 6.0))
@@ -171,7 +188,6 @@ func _process(delta: float) -> void:
 			d.visible = false
 
 
-## terrain_rows：10 个长度 14 的字符串（odd-r 行列）。
 func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	for c: Node in get_children():
 		if c != _overlay_root and c != _ext_root and c != _wreck_root:
@@ -179,6 +195,8 @@ func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	for c2: Node in _wreck_root.get_children():
 		c2.queue_free()
 	_wreck_nodes.clear()
+	_terrain_mi = null
+	_grid_mi = null
 	tiles.clear()
 	codes.clear()
 	height = terrain_rows.size()
@@ -188,20 +206,34 @@ func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 		for col: int in width:
 			var h: Vector2i = HexLayout.offset_to_axial(col, row)
 			codes[h] = line.substr(col, 1)
+	_compute_bounds()
+	_rebuild_continuous_terrain()
+	_build_hex_grid_lines()
 	for h: Vector2i in codes.keys():
 		_build_tile(h)
 	extraction = extraction_hexes
 	_build_extraction()
-	_build_board_base()
+
+
+func _compute_bounds() -> void:
+	var mn: Vector3 = Vector3(INF, 0, INF)
+	var mx: Vector3 = Vector3(-INF, 0, -INF)
+	for h: Vector2i in codes.keys():
+		var p: Vector3 = HexLayout.axial_to_world(h)
+		mn = Vector3(minf(mn.x, p.x), 0, minf(mn.z, p.z))
+		mx = Vector3(maxf(mx.x, p.x), 0, maxf(mx.z, p.z))
+	_bounds_min = mn
+	_bounds_max = mx
 
 
 func set_terrain(h: Vector2i, code: String) -> void:
 	if not codes.has(h) or codes[h] == code:
 		return
 	codes[h] = code
+	_rebuild_continuous_terrain()
 	_build_tile(h)
 	for n: Vector2i in HexLayout.neighbors(h):
-		if codes.has(n) and codes[n] == "R":
+		if codes.has(n) and (codes[n] == "R" or codes[n] == "R_BROKEN"):
 			_build_tile(n)
 
 
@@ -210,95 +242,222 @@ func has_hex(h: Vector2i) -> bool:
 
 
 func code_at(h: Vector2i) -> String:
-	return String(codes.get(h, "L"))
+	return str(codes.get(h, "L"))
+
+
+## 连续地形高度采样（平滑高斯权重融合邻格高程 + 黄土起伏噪点）
+func sample_height(wx: float, wz: float) -> float:
+	var hc: Vector2i = HexLayout.world_to_axial(Vector3(wx, 0.0, wz))
+	var wsum: float = 0.0
+	var hsum: float = 0.0
+	for i: int in 7:
+		var hh: Vector2i = hc if i == 0 else hc + HexLayout.DIRECTIONS[i - 1]
+		var wp: Vector3 = HexLayout.axial_to_world(hh)
+		var dx: float = wx - wp.x
+		var dz: float = wz - wp.z
+		var w: float = exp(-(dx * dx + dz * dz) * 2.1)
+		var th: float = TerrainStyle.height(codes[hh]) if codes.has(hh) else 0.20
+		hsum += th * w
+		wsum += w
+	var base_h: float = hsum / maxf(wsum, 1e-5)
+	var micro: float = _noise.get_noise_2d(wx * 2.6, wz * 2.6) * 0.055
+	return base_h + micro
+
+
+func _sample_color(wx: float, wz: float) -> Color:
+	var hc: Vector2i = HexLayout.world_to_axial(Vector3(wx, 0.0, wz))
+	var wsum: float = 0.0
+	var r: float = 0.0
+	var g: float = 0.0
+	var b: float = 0.0
+	for i: int in 7:
+		var hh: Vector2i = hc if i == 0 else hc + HexLayout.DIRECTIONS[i - 1]
+		var wp: Vector3 = HexLayout.axial_to_world(hh)
+		var dx: float = wx - wp.x
+		var dz: float = wz - wp.z
+		var w: float = exp(-(dx * dx + dz * dz) * 2.5)
+		var c: Color = TerrainStyle.style(codes[hh])["top"] if codes.has(hh) else Color(0.35, 0.31, 0.25)
+		r += c.r * w
+		g += c.g * w
+		b += c.b * w
+		wsum += w
+	var inv: float = 1.0 / maxf(wsum, 1e-5)
+	var mottle: float = _noise.get_noise_2d(wx * 4.2 + 31.0, wz * 4.2 - 17.0) * 0.045
+	return Color(clampf(r * inv + mottle, 0.0, 1.0), clampf(g * inv + mottle, 0.0, 1.0), clampf(b * inv + mottle * 0.8, 0.0, 1.0))
 
 
 func top_y(h: Vector2i) -> float:
-	return TerrainStyle.height(code_at(h))
+	var p: Vector3 = HexLayout.axial_to_world(h)
+	return sample_height(p.x, p.z)
 
 
 func hex_top(h: Vector2i) -> Vector3:
-	return HexLayout.axial_to_world(h, top_y(h))
+	var p: Vector3 = HexLayout.axial_to_world(h)
+	return Vector3(p.x, sample_height(p.x, p.z), p.z)
 
 
 func board_center() -> Vector3:
-	var mn: Vector3 = Vector3(INF, 0, INF)
-	var mx: Vector3 = Vector3(-INF, 0, -INF)
-	for h: Vector2i in codes.keys():
-		var p: Vector3 = HexLayout.axial_to_world(h)
-		mn = Vector3(minf(mn.x, p.x), 0, minf(mn.z, p.z))
-		mx = Vector3(maxf(mx.x, p.x), 0, maxf(mx.z, p.z))
-	return (mn + mx) * 0.5
+	return (_bounds_min + _bounds_max) * 0.5
 
 
 func board_extent() -> Vector3:
-	var mn: Vector3 = Vector3(INF, 0, INF)
-	var mx: Vector3 = Vector3(-INF, 0, -INF)
+	return _bounds_max - _bounds_min
+
+
+# ---------------------------------------------------------------- 连续起伏地形网格
+
+func _rebuild_continuous_terrain() -> void:
+	if _terrain_mi != null and is_instance_valid(_terrain_mi):
+		_terrain_mi.queue_free()
+	var pad: float = 8.5
+	var x0: float = _bounds_min.x - pad
+	var x1: float = _bounds_max.x + pad
+	var z0: float = _bounds_min.z - pad
+	var z1: float = _bounds_max.z + pad
+	var step: float = 0.40
+	var nx: int = maxi(8, int(ceil((x1 - x0) / step)))
+	var nz: int = maxi(8, int(ceil((z1 - z0) / step)))
+	var dx: float = (x1 - x0) / float(nx)
+	var dz: float = (z1 - z0) / float(nz)
+	var cols: int = nx + 1
+	var verts: PackedVector3Array = PackedVector3Array()
+	var norms: PackedVector3Array = PackedVector3Array()
+	var colors: PackedColorArray = PackedColorArray()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	verts.resize(cols * (nz + 1))
+	norms.resize(cols * (nz + 1))
+	colors.resize(cols * (nz + 1))
+	uvs.resize(cols * (nz + 1))
+	for iz: int in nz + 1:
+		var wz: float = z0 + float(iz) * dz
+		for ix: int in cols:
+			var wx: float = x0 + float(ix) * dx
+			var idx: int = iz * cols + ix
+			var wy: float = sample_height(wx, wz)
+			# 边缘平滑过渡至远景荒原高度 -0.30
+			var ex: float = maxf(0.0, maxf(_bounds_min.x - 1.2 - wx, wx - (_bounds_max.x + 1.2)))
+			var ez: float = maxf(0.0, maxf(_bounds_min.z - 1.2 - wz, wz - (_bounds_max.z + 1.2)))
+			var edge_t: float = clampf(maxf(ex, ez) / 3.0, 0.0, 1.0)
+			wy = lerpf(wy, -0.30, edge_t * edge_t)
+			verts[idx] = Vector3(wx, wy, wz)
+			colors[idx] = _sample_color(wx, wz).lerp(Color(0.32, 0.29, 0.24), edge_t)
+			uvs[idx] = Vector2(wx, wz)
+	# 平滑法线
+	for iz: int in nz + 1:
+		for ix: int in cols:
+			var idx: int = iz * cols + ix
+			var hl: float = verts[iz * cols + maxi(0, ix - 1)].y
+			var hr: float = verts[iz * cols + mini(nx, ix + 1)].y
+			var hd: float = verts[maxi(0, iz - 1) * cols + ix].y
+			var hu: float = verts[mini(nz, iz + 1) * cols + ix].y
+			norms[idx] = Vector3(hl - hr, 2.0 * dx, hd - hu).normalized()
+	var indices: PackedInt32Array = PackedInt32Array()
+	indices.resize(nx * nz * 6)
+	var k: int = 0
+	for iz: int in nz:
+		for ix: int in nx:
+			var a: int = iz * cols + ix
+			var b: int = a + 1
+			var c: int = a + cols
+			var d: int = c + 1
+			indices[k] = a; indices[k + 1] = b; indices[k + 2] = d
+			indices[k + 3] = a; indices[k + 4] = d; indices[k + 5] = c
+			k += 6
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var am: ArrayMesh = ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_terrain_mi = MeshInstance3D.new()
+	_terrain_mi.name = "ContinuousTerrain"
+	_terrain_mi.mesh = am
+	_terrain_mi.material_override = _mat_terrain
+	_terrain_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(_terrain_mi)
+
+
+func _build_hex_grid_lines() -> void:
+	if _grid_mi != null and is_instance_valid(_grid_mi):
+		_grid_mi.queue_free()
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
 	for h: Vector2i in codes.keys():
-		var p: Vector3 = HexLayout.axial_to_world(h)
-		mn = Vector3(minf(mn.x, p.x), 0, minf(mn.z, p.z))
-		mx = Vector3(maxf(mx.x, p.x), 0, maxf(mx.z, p.z))
-	return mx - mn
+		var center: Vector3 = HexLayout.axial_to_world(h)
+		for i: int in 6:
+			var c0: Vector3 = center + HexLayout.corner(i, TILE_R)
+			var c1: Vector3 = center + HexLayout.corner((i + 1) % 6, TILE_R)
+			c0.y = sample_height(c0.x, c0.z) + 0.025
+			c1.y = sample_height(c1.x, c1.z) + 0.025
+			st.add_vertex(c0)
+			st.add_vertex(c1)
+	_grid_mi = MeshInstance3D.new()
+	_grid_mi.name = "TacticalHexGrid"
+	_grid_mi.mesh = st.commit()
+	_grid_mi.material_override = _mat_grid
+	_grid_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_grid_mi)
 
 
-# ---------------------------------------------------------------- tiles
+# ---------------------------------------------------------------- 每格装饰与拾取碰撞
 
 func _build_tile(h: Vector2i) -> void:
 	if tiles.has(h):
 		var old: Node3D = tiles[h]
 		old.queue_free()
 	var code: String = codes[h]
-	var st: Dictionary = TerrainStyle.style(code)
 	var node: Node3D = Node3D.new()
 	node.name = "Tile_%d_%d" % [h.x, h.y]
-	node.position = HexLayout.axial_to_world(h)
+	var wp: Vector3 = HexLayout.axial_to_world(h)
+	var cy: float = sample_height(wp.x, wp.z)
+	node.position = Vector3(wp.x, 0.0, wp.z)
 	add_child(node)
 	tiles[h] = node
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = HexLayout.hex_hash(h) * 31 + code.unicode_at(0)
 	var kit: MeshKit = MeshKit.new()
-	var top_h: float = float(st["h"])
-	var bump: float = float(st["bump"])
-	var top_col: Color = st["top"]
-	var side_col: Color = st["side"]
-	_add_hex_body(kit, rng, top_h, bump, top_col, side_col, code)
 	match code:
 		"S":
-			_deco_sorghum(kit, rng, top_h)
+			_deco_sorghum(kit, rng, wp)
 		"S_BURNT":
-			_deco_burnt_sorghum(kit, rng, top_h)
+			_deco_burnt_sorghum(kit, rng, wp)
 		"V":
 			if not ModelLibrary.has_model("loess_village_house"):
-				_deco_village(kit, rng, top_h)
+				_deco_village(kit, rng, cy)
 		"V_RUIN":
-			_deco_ruin(kit, rng, top_h)
+			_deco_ruin(kit, rng, cy)
 		"H":
-			_deco_highland(kit, rng, top_h)
+			_deco_highland(kit, rng, wp)
 		"G":
-			_deco_gully(kit, rng, top_h)
+			_deco_gully(kit, rng, wp)
 		"R":
-			_deco_road(kit, rng, top_h, h)
+			_deco_road(kit, rng, cy, h)
 		"R_BROKEN":
-			_deco_broken_road(kit, rng, top_h, h)
+			_deco_broken_road(kit, rng, cy, h)
 		"B":
-			_deco_tower_base(kit, rng, top_h)
+			_deco_tower_base(kit, rng, cy)
 		"L":
-			_deco_loess(kit, rng, top_h)
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = kit.commit()
-	mi.material_override = _mat_terrain
-	node.add_child(mi)
+			_deco_loess(kit, rng, wp)
+	var am: ArrayMesh = kit.commit()
+	if am.get_surface_count() > 0:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = _mat_deco
+		node.add_child(mi)
 	if code == "V" and ModelLibrary.has_model("loess_village_house"):
 		var v_yaw: float = float(rng.randi_range(0, 5)) * 60.0
 		var v_model: Node3D = ModelLibrary.instantiate("loess_village_house", -1.0, v_yaw)
 		if v_model != null:
-			v_model.position = Vector3(0.0, top_h, 0.0)
+			v_model.position = Vector3(0.0, cy - 0.02, 0.0)
 			node.add_child(v_model)
 	if code == "W":
 		var wk: MeshKit = MeshKit.new()
-		var c: Vector3 = Vector3(0, top_h + 0.03, 0)
+		var c: Vector3 = Vector3(0, -0.05, 0)
 		for i: int in 6:
-			wk.add_tri(c, HexLayout.corner(i, 0.93) + c, HexLayout.corner((i + 1) % 6, 0.93) + c, Color.WHITE, Vector3.UP)
+			wk.add_tri(c, HexLayout.corner(i, 0.96) + c, HexLayout.corner((i + 1) % 6, 0.96) + c, Color.WHITE, Vector3.UP)
 		var wm: MeshInstance3D = MeshInstance3D.new()
 		wm.mesh = wk.commit()
 		wm.material_override = _mat_water
@@ -312,55 +471,13 @@ func _build_tile(h: Vector2i) -> void:
 	var pts: PackedVector3Array = PackedVector3Array()
 	for i: int in 6:
 		var cc: Vector3 = HexLayout.corner(i, TILE_R)
-		pts.append(cc)
-		pts.append(cc + Vector3(0, top_h, 0))
+		pts.append(cc + Vector3(0, -0.4, 0))
+		pts.append(cc + Vector3(0, cy + 0.04, 0))
 	shape.points = pts
 	var cs: CollisionShape3D = CollisionShape3D.new()
 	cs.shape = shape
 	body.add_child(cs)
 	node.add_child(body)
-
-
-func _add_hex_body(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, bump: float, top_col: Color, side_col: Color, code: String) -> void:
-	var inner: Array[Vector3] = []
-	var outer: Array[Vector3] = []
-	var bevel: Array[Vector3] = []
-	var center: Vector3 = Vector3(rng.randf_range(-0.05, 0.05), top_h + rng.randf_range(-bump, bump) * 1.4, rng.randf_range(-0.05, 0.05))
-	if code == "H" or code == "B":
-		center.y += 0.04
-	for i: int in 6:
-		var ci: Vector3 = HexLayout.corner(i, 0.48)
-		ci = ci.rotated(Vector3.UP, deg_to_rad(30.0))
-		ci.y = top_h + rng.randf_range(-bump, bump)
-		inner.append(ci)
-		var co: Vector3 = HexLayout.corner(i, TILE_R - 0.06)
-		co.y = top_h + rng.randf_range(-bump, bump) * 0.6
-		outer.append(co)
-		var cb: Vector3 = HexLayout.corner(i, TILE_R)
-		cb.y = top_h - 0.045
-		bevel.append(cb)
-	var top_dark: Color = top_col.darkened(0.06)
-	for i: int in 6:
-		var j: int = (i + 1) % 6
-		kit.add_tri(center, inner[i], inner[j], MeshKit.jitter(top_col, rng, 0.025), Vector3.UP)
-	# inner[i] 位于 corner i 与 corner i+1 之间（旋转了 30 度）
-	for i: int in 6:
-		var j: int = (i + 1) % 6
-		kit.add_tri(inner[i], outer[j], inner[j], MeshKit.jitter(top_col, rng, 0.03), Vector3.UP)
-		kit.add_tri(inner[i], outer[i], outer[j], MeshKit.jitter(top_dark, rng, 0.03), Vector3.UP)
-	for i: int in 6:
-		var j: int = (i + 1) % 6
-		var out_dir: Vector3 = HexLayout.edge_dir(i)
-		kit.add_quad(outer[i], bevel[i], bevel[j], outer[j], top_col.darkened(0.15), out_dir + Vector3.UP)
-		var band_y: float = maxf(top_h - 0.12, 0.02)
-		var bi: Vector3 = Vector3(bevel[i].x, band_y, bevel[i].z)
-		var bj: Vector3 = Vector3(bevel[j].x, band_y, bevel[j].z)
-		var shade: float = 0.08 + 0.14 * (0.5 - 0.5 * out_dir.z)
-		kit.add_quad(bevel[i], bi, bj, bevel[j], top_col.darkened(0.25 + shade), out_dir)
-		var gi: Vector3 = Vector3(bevel[i].x, 0.0, bevel[i].z)
-		var gj: Vector3 = Vector3(bevel[j].x, 0.0, bevel[j].z)
-		if band_y > 0.03:
-			kit.add_quad(bi, gi, gj, bj, side_col.darkened(shade), out_dir)
 
 
 func _rand_point(rng: RandomNumberGenerator, max_r: float) -> Vector3:
@@ -369,70 +486,66 @@ func _rand_point(rng: RandomNumberGenerator, max_r: float) -> Vector3:
 	return Vector3(cos(a) * r, 0, sin(a) * r)
 
 
-func _deco_sorghum(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	var n: int = 26
-	for i: int in n:
-		var p: Vector3 = _rand_point(rng, 0.74)
-		var hh: float = rng.randf_range(0.38, 0.55)
-		var stalk: Color = MeshKit.jitter(Color(0.55, 0.55, 0.26), rng, 0.05)
-		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(0.026, hh, 0.026), stalk, rng.randf() * TAU)
-		# 叶片
-		var leaf_y: float = top_h + hh * rng.randf_range(0.35, 0.7)
-		kit.add_box(p + Vector3(0.04, leaf_y, 0), Vector3(0.1, 0.012, 0.03), stalk.darkened(0.1), rng.randf() * TAU)
-		var head: Color = MeshKit.jitter(Color(0.55, 0.16, 0.10), rng, 0.05)
-		kit.add_box(p + Vector3(0, top_h + hh + 0.04, 0), Vector3(0.055, 0.1, 0.055), head, rng.randf() * TAU)
+func _deco_sorghum(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
+	for i: int in 24:
+		var p: Vector3 = _rand_point(rng, 0.78)
+		var y: float = sample_height(wp.x + p.x, wp.z + p.z)
+		var hh: float = rng.randf_range(0.36, 0.54)
+		var stalk: Color = MeshKit.jitter(Color(0.45, 0.42, 0.22), rng, 0.05)
+		kit.add_box(p + Vector3(0, y + hh * 0.5, 0), Vector3(0.024, hh, 0.024), stalk, rng.randf() * TAU)
+		var head: Color = MeshKit.jitter(Color(0.46, 0.18, 0.12), rng, 0.04)
+		kit.add_box(p + Vector3(0, y + hh + 0.035, 0), Vector3(0.05, 0.09, 0.05), head, rng.randf() * TAU)
+
+
+func _deco_burnt_sorghum(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
+	for i: int in 14:
+		var p: Vector3 = _rand_point(rng, 0.72)
+		var y: float = sample_height(wp.x + p.x, wp.z + p.z)
+		var hh: float = rng.randf_range(0.05, 0.14)
+		kit.add_box(p + Vector3(0, y + hh * 0.5, 0), Vector3(0.024, hh, 0.024), MeshKit.jitter(Color(0.14, 0.12, 0.11), rng, 0.03), rng.randf() * TAU)
 
 
 func _deco_village(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	var wall: Color = Color(0.72, 0.58, 0.40)
-	var roof: Color = Color(0.38, 0.33, 0.29)
+	var wall: Color = Color(0.55, 0.45, 0.34)
+	var roof: Color = Color(0.30, 0.28, 0.26)
 	var base_yaw: float = float(rng.randi_range(0, 5)) * PI / 3.0
-	var spots: Array[Vector3] = [Vector3(-0.26, 0, -0.2), Vector3(0.28, 0, -0.08), Vector3(-0.05, 0, 0.36)]
-	var count: int = rng.randi_range(2, 3)
-	for i: int in count:
-		var p: Vector3 = spots[i].rotated(Vector3.UP, base_yaw)
-		var yaw: float = base_yaw + float(rng.randi_range(0, 2)) * PI / 3.0
-		var w: float = rng.randf_range(0.34, 0.44)
-		var d: float = rng.randf_range(0.22, 0.28)
-		var hh: float = rng.randf_range(0.18, 0.24)
-		var wc: Color = MeshKit.jitter(wall, rng, 0.04)
-		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(w, hh, d), wc, yaw)
-		kit.add_box(p + Vector3(0, top_h + hh + 0.025, 0), Vector3(w + 0.06, 0.05, d + 0.06), MeshKit.jitter(roof, rng, 0.03), yaw)
-		# 窑洞式拱门（暗色）
-		var door_off: Vector3 = Basis(Vector3.UP, yaw) * Vector3(0, 0, d * 0.5 + 0.004)
-		kit.add_box(p + door_off + Vector3(0, top_h + hh * 0.33, 0), Vector3(0.07, hh * 0.62, 0.012), Color(0.16, 0.12, 0.09), yaw)
-	# 院墙
-	for i: int in 3:
-		var a: float = base_yaw + PI / 3.0 * float(i * 2 + 1)
-		var c: Vector3 = Vector3(cos(a), 0, sin(a)) * 0.62
-		kit.add_box(c + Vector3(0, top_h + 0.05, 0), Vector3(0.5, 0.1, 0.05), wall.darkened(0.1), -a + PI / 2.0)
+	var spots: Array[Vector3] = [Vector3(-0.24, 0, -0.18), Vector3(0.26, 0, -0.06)]
+	for p0: Vector3 in spots:
+		var p: Vector3 = p0.rotated(Vector3.UP, base_yaw)
+		kit.add_box(p + Vector3(0, top_h + 0.10, 0), Vector3(0.36, 0.20, 0.24), wall, base_yaw)
+		kit.add_box(p + Vector3(0, top_h + 0.22, 0), Vector3(0.40, 0.04, 0.28), roof, base_yaw)
 
 
-func _deco_highland(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	for i: int in rng.randi_range(3, 6):
-		var p: Vector3 = _rand_point(rng, 0.7)
-		var r: float = rng.randf_range(0.05, 0.11)
-		kit.add_prism(p + Vector3(0, top_h - 0.01, 0), r, rng.randf_range(0.04, 0.1), 5, Color(0.52, 0.48, 0.42), Color(0.42, 0.38, 0.33), rng.randf() * TAU)
-	for i: int in rng.randi_range(1, 3):
+func _deco_ruin(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
+	var wall: Color = Color(0.42, 0.36, 0.30)
+	for i: int in 4:
+		var p: Vector3 = _rand_point(rng, 0.52)
+		var hh: float = rng.randf_range(0.06, 0.14)
+		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(rng.randf_range(0.2, 0.34), hh, 0.06), MeshKit.jitter(wall, rng, 0.04), rng.randf() * TAU)
+	for i2: int in 8:
 		var p2: Vector3 = _rand_point(rng, 0.65)
-		kit.add_prism(p2 + Vector3(0, top_h, 0), rng.randf_range(0.06, 0.1), rng.randf_range(0.08, 0.14), 5, Color(0.36, 0.40, 0.22), Color(0.30, 0.33, 0.18), rng.randf() * TAU)
+		kit.add_box(p2 + Vector3(0, top_h + 0.025, 0), Vector3(0.08, 0.05, 0.08), Color(0.30, 0.28, 0.25), rng.randf() * TAU)
 
 
-func _deco_gully(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
+func _deco_highland(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
+	for i: int in rng.randi_range(3, 6):
+		var p: Vector3 = _rand_point(rng, 0.72)
+		var y: float = sample_height(wp.x + p.x, wp.z + p.z)
+		kit.add_prism(p + Vector3(0, y - 0.02, 0), rng.randf_range(0.06, 0.12), rng.randf_range(0.05, 0.12), 5, Color(0.44, 0.41, 0.36), Color(0.35, 0.32, 0.28), rng.randf() * TAU)
+
+
+func _deco_gully(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
 	for i: int in rng.randi_range(4, 7):
 		var p: Vector3 = _rand_point(rng, 0.72)
-		kit.add_prism(p + Vector3(0, top_h, 0), rng.randf_range(0.06, 0.12), rng.randf_range(0.08, 0.18), 5, MeshKit.jitter(Color(0.30, 0.38, 0.18), rng, 0.04), Color(0.24, 0.30, 0.14), rng.randf() * TAU)
-	for i: int in 8:
-		var p3: Vector3 = _rand_point(rng, 0.6)
-		var hh: float = rng.randf_range(0.12, 0.22)
-		kit.add_box(p3 + Vector3(0, top_h + hh * 0.5, 0), Vector3(0.015, hh, 0.015), Color(0.55, 0.52, 0.3), rng.randf())
+		var y: float = sample_height(wp.x + p.x, wp.z + p.z)
+		kit.add_prism(p + Vector3(0, y - 0.01, 0), rng.randf_range(0.06, 0.11), rng.randf_range(0.07, 0.16), 5, MeshKit.jitter(Color(0.26, 0.30, 0.18), rng, 0.04), Color(0.20, 0.24, 0.14), rng.randf() * TAU)
 
 
 func _deco_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
 	var dirs: Array[int] = []
 	for i: int in 6:
 		var n: Vector2i = h + HexLayout.DIRECTIONS[i]
-		if codes.has(n) and (codes[n] == "R"):
+		if codes.has(n) and (codes[n] == "R" or codes[n] == "R_BROKEN"):
 			dirs.append(i)
 	var off: Vector2i = HexLayout.axial_to_offset(h)
 	if dirs.size() < 2:
@@ -440,84 +553,48 @@ func _deco_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vecto
 			dirs.append(3)
 		if off.x == width - 1 and not dirs.has(0):
 			dirs.append(0)
-	var y: float = top_h + 0.006
-	var dust: Color = Color(0.78, 0.70, 0.54)
-	var rut: Color = Color(0.42, 0.34, 0.24)
+	var y: float = top_h + 0.014
+	var gravel: Color = Color(0.50, 0.46, 0.39)
+	var rut: Color = Color(0.30, 0.26, 0.20)
 	for di: int in dirs:
-		# axial 方向 i 对应世界方向
 		var w: Vector3 = HexLayout.axial_to_world(HexLayout.DIRECTIONS[di]).normalized()
 		var perp: Vector3 = Vector3(-w.z, 0, w.x)
 		var a: Vector3 = Vector3(0, y, 0) - w * 0.12
-		var b: Vector3 = w * 0.85 + Vector3(0, y, 0)
-		kit.add_quad(a + perp * 0.24, b + perp * 0.24, b - perp * 0.24, a - perp * 0.24, dust, Vector3.UP)
-		for s: float in [-0.11, 0.11]:
-			var a2: Vector3 = a + perp * s + Vector3(0, 0.003, 0)
-			var b2: Vector3 = b + perp * s + Vector3(0, 0.003, 0)
-			kit.add_quad(a2 + perp * 0.025, b2 + perp * 0.025, b2 - perp * 0.025, a2 - perp * 0.025, rut, Vector3.UP)
-	# 路边电线杆 / 里程石
-	if rng.randf() < 0.3:
-		var p: Vector3 = _rand_point(rng, 0.2) + Vector3(0.6, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
-		kit.add_box(p + Vector3(0, top_h + 0.25, 0), Vector3(0.03, 0.5, 0.03), Color(0.35, 0.27, 0.18))
-		kit.add_box(p + Vector3(0, top_h + 0.46, 0), Vector3(0.16, 0.02, 0.02), Color(0.35, 0.27, 0.18))
+		var b: Vector3 = w * 0.88 + Vector3(0, y, 0)
+		kit.add_quad(a + perp * 0.28, b + perp * 0.28, b - perp * 0.28, a - perp * 0.28, gravel, Vector3.UP)
+		for s: float in [-0.12, 0.12]:
+			var a2: Vector3 = a + perp * s + Vector3(0, 0.004, 0)
+			var b2: Vector3 = b + perp * s + Vector3(0, 0.004, 0)
+			kit.add_quad(a2 + perp * 0.03, b2 + perp * 0.03, b2 - perp * 0.03, a2 - perp * 0.03, rut, Vector3.UP)
+	if rng.randf() < 0.28:
+		var p: Vector3 = Vector3(0.65, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+		kit.add_box(p + Vector3(0, top_h + 0.28, 0), Vector3(0.03, 0.56, 0.03), Color(0.28, 0.22, 0.16))
+		kit.add_box(p + Vector3(0, top_h + 0.52, 0), Vector3(0.18, 0.02, 0.02), Color(0.28, 0.22, 0.16))
+
+
+func _deco_broken_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
+	_deco_road(kit, rng, top_h, h)
+	kit.add_box(Vector3(0, top_h + 0.018, 0), Vector3(0.65, 0.03, 0.22), Color(0.20, 0.16, 0.12), 0.4)
+	for i: int in 4:
+		var a: float = float(i) * 1.1 + 0.3
+		var p: Vector3 = Vector3(cos(a) * 0.28, top_h + 0.08, sin(a) * 0.22)
+		kit.add_box(p, Vector3(0.28, 0.05, 0.05), Color(0.36, 0.25, 0.14), a)
 
 
 func _deco_tower_base(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
 	for i: int in 8:
 		var a: float = TAU * float(i) / 8.0
-		var p: Vector3 = Vector3(cos(a), 0, sin(a)) * 0.7
-		kit.add_box(p + Vector3(0, top_h + 0.04, 0), Vector3(0.16, 0.08, 0.1), MeshKit.jitter(Color(0.45, 0.43, 0.40), rng, 0.05), a)
-	# 铁丝网桩
-	for i: int in 6:
-		var a2: float = TAU * float(i) / 6.0 + 0.3
-		var p2: Vector3 = Vector3(cos(a2), 0, sin(a2)) * 0.86
-		kit.add_box(p2 + Vector3(0, top_h + 0.08, 0), Vector3(0.02, 0.16, 0.02), Color(0.3, 0.24, 0.18))
+		var p: Vector3 = Vector3(cos(a), 0, sin(a)) * 0.72
+		kit.add_box(p + Vector3(0, top_h + 0.04, 0), Vector3(0.16, 0.08, 0.1), MeshKit.jitter(Color(0.38, 0.36, 0.33), rng, 0.04), a)
 
 
-func _deco_loess(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	for i: int in rng.randi_range(0, 3):
-		var p: Vector3 = _rand_point(rng, 0.7)
-		kit.add_prism(p + Vector3(0, top_h, 0), rng.randf_range(0.04, 0.07), rng.randf_range(0.04, 0.08), 5, Color(0.58, 0.55, 0.30), Color(0.5, 0.46, 0.25), rng.randf() * TAU)
-	if rng.randf() < 0.35:
-		# 塬面裂沟
-		var a: float = rng.randf() * TAU
-		var dir: Vector3 = Vector3(cos(a), 0, sin(a))
-		var perp: Vector3 = Vector3(-dir.z, 0, dir.x)
-		var c: Vector3 = _rand_point(rng, 0.3) + Vector3(0, top_h + 0.004, 0)
-		kit.add_quad(c - dir * 0.35 + perp * 0.02, c + dir * 0.35 + perp * 0.02, c + dir * 0.35 - perp * 0.02, c - dir * 0.35 - perp * 0.02, Color(0.5, 0.38, 0.24), Vector3.UP)
+func _deco_loess(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
+	for i: int in rng.randi_range(1, 3):
+		var p: Vector3 = _rand_point(rng, 0.72)
+		var y: float = sample_height(wp.x + p.x, wp.z + p.z)
+		kit.add_prism(p + Vector3(0, y - 0.01, 0), rng.randf_range(0.04, 0.07), rng.randf_range(0.04, 0.08), 5, Color(0.42, 0.39, 0.24), Color(0.34, 0.32, 0.20), rng.randf() * TAU)
 
 
-func _deco_burnt_sorghum(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	for i: int in 14:
-		var p: Vector3 = _rand_point(rng, 0.7)
-		var hh: float = rng.randf_range(0.05, 0.14)
-		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(0.025, hh, 0.025), MeshKit.jitter(Color(0.14, 0.12, 0.11), rng, 0.03), rng.randf() * TAU)
-	for i2: int in 4:
-		var p2: Vector3 = _rand_point(rng, 0.5)
-		kit.add_prism(p2 + Vector3(0, top_h, 0), rng.randf_range(0.12, 0.22), 0.015, 7, Color(0.16, 0.14, 0.13), Color(0.14, 0.12, 0.11))
-
-
-func _deco_ruin(kit: MeshKit, rng: RandomNumberGenerator, top_h: float) -> void:
-	var wall: Color = Color(0.52, 0.44, 0.35)
-	for i: int in 4:
-		var p: Vector3 = _rand_point(rng, 0.52)
-		var hh: float = rng.randf_range(0.06, 0.14)
-		kit.add_box(p + Vector3(0, top_h + hh * 0.5, 0), Vector3(rng.randf_range(0.2, 0.34), hh, 0.06), MeshKit.jitter(wall, rng, 0.05), rng.randf() * TAU)
-	for i2: int in 8:
-		var p2: Vector3 = _rand_point(rng, 0.65)
-		kit.add_box(p2 + Vector3(0, top_h + 0.025, 0), Vector3(0.08, 0.05, 0.08), Color(0.36, 0.32, 0.28), rng.randf() * TAU)
-
-
-func _deco_broken_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
-	_deco_road(kit, rng, top_h, h)
-	# 破坏壕沟 + 拒马木桩
-	kit.add_box(Vector3(0, top_h + 0.01, 0), Vector3(0.65, 0.03, 0.22), Color(0.24, 0.18, 0.13), 0.4)
-	for i: int in 4:
-		var a: float = float(i) * 1.1 + 0.3
-		var p: Vector3 = Vector3(cos(a) * 0.28, top_h + 0.08, sin(a) * 0.22)
-		kit.add_box(p, Vector3(0.28, 0.05, 0.05), Color(0.42, 0.28, 0.14), a)
-
-
-## 同步车辆残骸（堵路兼掩护）
 func sync_wrecks(wrecks: Dictionary) -> void:
 	for h: Variant in wrecks.keys():
 		var vh: Vector2i = h
@@ -526,77 +603,39 @@ func sync_wrecks(wrecks: Dictionary) -> void:
 		var node: Node3D = Node3D.new()
 		node.position = hex_top(vh)
 		var kit: MeshKit = MeshKit.new()
-		var charred: Color = Color(0.20, 0.18, 0.16)
-		kit.add_box(Vector3(0.18, 0.08, -0.14), Vector3(0.22, 0.12, 0.44), charred, 0.55)
+		var charred: Color = Color(0.16, 0.15, 0.14)
+		kit.add_box(Vector3(0.18, 0.08, -0.14), Vector3(0.24, 0.12, 0.46), charred, 0.55)
 		kit.add_box(Vector3(-0.18, 0.06, 0.16), Vector3(0.16, 0.08, 0.22), charred.darkened(0.1), -0.4)
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.mesh = kit.commit()
 		mi.material_override = MeshKit.vertex_material(0.9)
 		node.add_child(mi)
+		# 燃烧残骸持久黑烟柱（冷峻战场焦点）
+		var smoke: CPUParticles3D = CPUParticles3D.new()
+		smoke.amount = 22
+		smoke.lifetime = 3.2
+		smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		smoke.emission_sphere_radius = 0.12
+		smoke.direction = Vector3(0.18, 1.0, 0.08)
+		smoke.spread = 14.0
+		smoke.initial_velocity_min = 0.35
+		smoke.initial_velocity_max = 0.55
+		smoke.gravity = Vector3(0.08, 0.05, 0.0)
+		var sm: SphereMesh = SphereMesh.new()
+		sm.radius = 0.10
+		sm.height = 0.20
+		sm.radial_segments = 6
+		sm.rings = 3
+		var smat: StandardMaterial3D = StandardMaterial3D.new()
+		smat.albedo_color = Color(0.12, 0.11, 0.10, 0.65)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.material = smat
+		smoke.mesh = sm
+		smoke.position = Vector3(0, 0.18, 0)
+		node.add_child(smoke)
 		_wreck_root.add_child(node)
 		_wreck_nodes[vh] = node
-
-
-func _build_board_base() -> void:
-	var c: Vector3 = board_center()
-	var e: Vector3 = board_extent()
-	var base: MeshInstance3D = MeshInstance3D.new()
-	base.name = "MapBase"
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(e.x + 3.2, 0.08, e.z + 3.2)
-	base.mesh = bm
-	var pm: StandardMaterial3D = MeshKit.color_material(Color(0.66, 0.58, 0.42), 0.95)
-	base.material_override = pm
-	base.position = Vector3(c.x, -0.04, c.z)
-	add_child(base)
-	# 木框
-	var frame_col: Color = Color(0.28, 0.17, 0.09)
-	var fm: StandardMaterial3D = MeshKit.color_material(frame_col, 0.7)
-	var hw: float = (e.x + 3.2) * 0.5
-	var hd: float = (e.z + 3.2) * 0.5
-	var bars: Array[Array] = [
-		[Vector3(c.x, 0.03, c.z - hd - 0.15), Vector3(e.x + 3.8, 0.18, 0.3)],
-		[Vector3(c.x, 0.03, c.z + hd + 0.15), Vector3(e.x + 3.8, 0.18, 0.3)],
-		[Vector3(c.x - hw - 0.15, 0.03, c.z), Vector3(0.3, 0.18, e.z + 3.2)],
-		[Vector3(c.x + hw + 0.15, 0.03, c.z), Vector3(0.3, 0.18, e.z + 3.2)],
-	]
-	for b: Array in bars:
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		var bx: BoxMesh = BoxMesh.new()
-		bx.size = b[1]
-		mi.mesh = bx
-		mi.material_override = fm
-		mi.position = b[0]
-		add_child(mi)
-	# 坐标标注（列号/行号）
-	for col: int in width:
-		var h0: Vector2i = HexLayout.offset_to_axial(col, 0)
-		var p: Vector3 = HexLayout.axial_to_world(h0)
-		var lb: Label3D = _make_label(str(col + 1), 26)
-		lb.position = Vector3(p.x, 0.01, c.z - hd + 0.45)
-		add_child(lb)
-	for row: int in height:
-		var h1: Vector2i = HexLayout.offset_to_axial(0, row)
-		var p1: Vector3 = HexLayout.axial_to_world(h1)
-		var lb2: Label3D = _make_label(str(row + 1), 26)
-		lb2.position = Vector3(c.x - hw + 0.45, 0.01, p1.z)
-		add_child(lb2)
-	# 方位
-	var n: Label3D = _make_label("北", 40)
-	n.position = Vector3(c.x + hw - 0.7, 0.01, c.z - hd + 0.7)
-	add_child(n)
-
-
-func _make_label(t: String, px: int) -> Label3D:
-	var lb: Label3D = Label3D.new()
-	lb.text = t
-	lb.font_size = px
-	lb.pixel_size = 0.006
-	lb.modulate = Color(0.25, 0.17, 0.1, 0.9)
-	lb.outline_size = 0
-	lb.rotation_degrees = Vector3(-90, 0, 0)
-	lb.double_sided = false
-	return lb
 
 
 # ---------------------------------------------------------------- 撤离区
@@ -611,40 +650,21 @@ func _build_extraction() -> void:
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.mesh = _fill_mesh if extraction_open else _dash_mesh
 		mi.material_override = _mats["ext_open"] if extraction_open else _mats["ext_closed"]
-		mi.position = hex_top(h) + Vector3(0, 0.03, 0)
+		mi.position = hex_top(h) + Vector3(0, 0.04, 0)
 		_ext_root.add_child(mi)
 		sum += hex_top(h)
 	var center: Vector3 = sum / float(extraction.size())
 	var lb: Label3D = Label3D.new()
 	lb.text = "撤离区（已开放）" if extraction_open else "撤离区（主目标完成后开放）"
-	lb.font_size = 44
+	lb.font_size = 42
 	lb.pixel_size = 0.006
 	lb.outline_size = 10
-	lb.modulate = Color(0.75, 1.0, 0.7) if extraction_open else Color(0.85, 0.92, 0.8)
-	lb.outline_modulate = Color(0.05, 0.1, 0.04, 0.9)
+	lb.modulate = Color(0.75, 1.0, 0.70) if extraction_open else Color(0.85, 0.92, 0.80)
+	lb.outline_modulate = Color(0.04, 0.08, 0.03, 0.92)
 	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lb.no_depth_test = true
-	lb.position = center + Vector3(0, 1.3, 0)
+	lb.position = center + Vector3(0, 1.35, 0)
 	_ext_root.add_child(lb)
-	# 小红旗
-	var flag_hex: Vector2i = extraction[0]
-	var fp: Vector3 = hex_top(flag_hex)
-	var pole: MeshInstance3D = MeshInstance3D.new()
-	var pm: CylinderMesh = CylinderMesh.new()
-	pm.top_radius = 0.012
-	pm.bottom_radius = 0.012
-	pm.height = 0.8
-	pole.mesh = pm
-	pole.material_override = MeshKit.color_material(Color(0.3, 0.22, 0.14))
-	pole.position = fp + Vector3(0.3, 0.4, 0.2)
-	_ext_root.add_child(pole)
-	var cloth: MeshInstance3D = MeshInstance3D.new()
-	var cm: BoxMesh = BoxMesh.new()
-	cm.size = Vector3(0.28, 0.18, 0.01)
-	cloth.mesh = cm
-	cloth.material_override = MeshKit.color_material(Color(0.75, 0.1, 0.08), 0.8)
-	cloth.position = fp + Vector3(0.44, 0.7, 0.2)
-	_ext_root.add_child(cloth)
 
 
 func set_extraction_open(v: bool) -> void:
@@ -669,17 +689,11 @@ func _make_ring_mesh(r0: float, r1: float, dashed: bool) -> ArrayMesh:
 			continue
 		var a0: float = TAU * float(i) / float(seg) - PI / 6.0
 		var a1: float = TAU * float(i + 1) / float(seg) - PI / 6.0
-		# 沿六边形轮廓
-		var p0i: Vector3 = _hex_edge_point(a0, r0)
-		var p1i: Vector3 = _hex_edge_point(a1, r0)
-		var p0o: Vector3 = _hex_edge_point(a0, r1)
-		var p1o: Vector3 = _hex_edge_point(a1, r1)
-		kit.add_quad(p0i, p0o, p1o, p1i, Color.WHITE, Vector3.UP)
+		kit.add_quad(_hex_edge_point(a0, r0), _hex_edge_point(a0, r1), _hex_edge_point(a1, r1), _hex_edge_point(a1, r0), Color.WHITE, Vector3.UP)
 	return kit.commit()
 
 
 func _hex_edge_point(a: float, r: float) -> Vector3:
-	# 极坐标 a 方向与 pointy-top 六边形（外接圆半径 r）边界的交点
 	var sector: float = fposmod(a + PI / 6.0, PI / 3.0) - PI / 6.0
 	var apothem: float = r * cos(PI / 6.0)
 	var d: float = apothem / cos(sector)
@@ -702,6 +716,7 @@ func _pool_get(kind: String, mesh: Mesh) -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.visible = true
 	mi.scale = Vector3.ONE
+	mi.rotation = Vector3.ZERO
 	_pool_used[kind] = used + 1
 	return mi
 
@@ -717,7 +732,7 @@ func clear_highlights(kind: String = "") -> void:
 		_pool_used[k] = 0
 
 
-func show_hexes(kind: String, hexes: Array, style: String = "fill", lift: float = 0.035) -> void:
+func show_hexes(kind: String, hexes: Array, style: String = "fill", lift: float = 0.045) -> void:
 	clear_highlights(kind)
 	var mesh: Mesh = _fill_mesh
 	if style == "ring":
@@ -732,24 +747,25 @@ func show_hexes(kind: String, hexes: Array, style: String = "fill", lift: float 
 		mi.position = hex_top(h) + Vector3(0, lift, 0)
 
 
-func show_path(path: Array) -> void:
-	clear_highlights("path")
-	_path_points.clear()
+func show_path(path: Array, kind: String = "path") -> void:
+	clear_highlights(kind)
+	if kind == "path":
+		_path_points.clear()
 	if path.size() < 2:
 		return
 	for i: int in path.size():
 		var h: Vector2i = path[i]
-		var p1: Vector3 = hex_top(h) + Vector3(0, 0.10, 0)
-		_path_points.append(p1)
-		var dot: MeshInstance3D = _pool_get("path", _dot_mesh)
-		dot.material_override = _mats["path"]
+		var p1: Vector3 = hex_top(h) + Vector3(0, 0.11, 0)
+		if kind == "path":
+			_path_points.append(p1)
+		var dot: MeshInstance3D = _pool_get(kind, _dot_mesh)
+		dot.material_override = _mats[kind] if _mats.has(kind) else _mats["path"]
 		dot.position = p1
-		dot.rotation = Vector3.ZERO
-		dot.scale = Vector3.ONE * (1.35 if i == path.size() - 1 else 0.75)
+		dot.scale = Vector3.ONE * (1.35 if i == path.size() - 1 else 0.72)
 		if i + 1 < path.size():
-			var p2: Vector3 = hex_top(path[i + 1]) + Vector3(0, 0.10, 0)
-			var seg: MeshInstance3D = _pool_get("path", _seg_mesh)
-			seg.material_override = _mats["path"]
+			var p2: Vector3 = hex_top(path[i + 1]) + Vector3(0, 0.11, 0)
+			var seg: MeshInstance3D = _pool_get(kind, _seg_mesh)
+			seg.material_override = _mats[kind] if _mats.has(kind) else _mats["path"]
 			var mid: Vector3 = (p1 + p2) * 0.5
 			seg.position = mid
 			var d: float = p1.distance_to(p2)
@@ -761,4 +777,4 @@ func show_path(path: Array) -> void:
 func set_hover(h: Vector2i, visible_flag: bool) -> void:
 	_hover.visible = visible_flag and codes.has(h)
 	if _hover.visible:
-		_hover.position = hex_top(h) + Vector3(0, 0.05, 0)
+		_hover.position = hex_top(h) + Vector3(0, 0.055, 0)

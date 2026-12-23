@@ -4,11 +4,12 @@ extends Node3D
 ## 绝不直接修改 BattleState；全部通过 BattleSim 公共 API 与事件队列驱动。
 
 const LEVEL_PATH: String = "res://data/levels/l01_convoy_ambush.json"
-const ATTACK_ORDERS: Array[StringName] = [&"ambush", &"volley", &"mg_suppress", &"melee", &"feint"]
+const ATTACK_ORDERS: Array[StringName] = [&"ambush", &"volley", &"mg_suppress", &"grenadier", &"melee", &"feint"]
 
 var sim: BattleSim
 var level_data: Dictionary = {}
 var seed_value: int = 193909
+var start_in_deployment: bool = true
 
 var board: HexBoard
 var table_env: TableEnvironment
@@ -46,8 +47,15 @@ func _ready() -> void:
 	_drag_line_mesh.bottom_radius = 0.025
 	_drag_line_mesh.height = 1.0
 	_drag_line_mat = MeshKit.emissive_material(Color(1.0, 0.85, 0.35), 1.5)
+	seed_value = ViewSettings.pending_seed
+	start_in_deployment = ViewSettings.start_in_deployment
 	_build_scene_nodes()
-	start_battle(seed_value)
+	start_battle(seed_value, start_in_deployment)
+
+
+func _process(_delta: float) -> void:
+	if sim != null and hud != null and hud.plate_layer != null and cam_rig != null:
+		hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
 
 
 func _build_scene_nodes() -> void:
@@ -78,13 +86,15 @@ func _build_scene_nodes() -> void:
 	hud.preview_order_switched.connect(_on_preview_order_switched)
 	hud.unit_tab_selected.connect(_on_unit_tab_selected)
 	hud.end_turn_pressed.connect(_on_end_turn_pressed)
+	hud.start_battle_pressed.connect(_on_start_battle_pressed)
+	hud.deploy_rotate_pressed.connect(_on_deploy_rotate_pressed)
 	hud.undo_pressed.connect(_on_undo_pressed)
 	hud.threat_toggled.connect(_on_threat_toggled)
 	hud.withdraw_all_confirmed.connect(_on_withdraw_all)
 	hud.attack_confirmed.connect(_on_attack_confirmed)
 	hud.attack_cancelled.connect(_on_attack_cancelled)
 	hud.skip_pressed.connect(_on_skip_pressed)
-	hud.restart_pressed.connect(func() -> void: start_battle(seed_value + 1))
+	hud.restart_pressed.connect(func() -> void: start_battle(seed_value + 1, true))
 	hud.title_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
 
 
@@ -94,8 +104,9 @@ func _on_settings_changed() -> void:
 	Sfx.sync_volume()
 
 
-func start_battle(p_seed: int) -> void:
+func start_battle(p_seed: int, in_deploy: bool = true) -> void:
 	seed_value = p_seed
+	start_in_deployment = in_deploy
 	selected_unit = &""
 	active_order = &""
 	pending_target = &""
@@ -103,10 +114,12 @@ func start_battle(p_seed: int) -> void:
 	inspected_enemy = &""
 	busy = false
 	_clear_pieces()
+	if hud != null and hud.plate_layer != null:
+		hud.plate_layer.clear_all()
 	level_data = _load_json(LEVEL_PATH)
 	var rng: SimRng = SimRng.new(seed_value)
 	var ctx: BaseSupportContext = BaseSupportContext.make_default(rng)
-	sim = BattleSim.create(level_data, ctx, seed_value)
+	sim = BattleSim.create(level_data, ctx, seed_value, in_deploy)
 	var state: BattleState = sim.get_state()
 	_build_from_state(state)
 	var center: Vector3 = board.board_center()
@@ -116,14 +129,17 @@ func start_battle(p_seed: int) -> void:
 	table_env.build(center, extent)
 	cam_rig.bounds_min = center - extent * 0.65
 	cam_rig.bounds_max = center + extent * 0.65
-	cam_rig.set_view(center + Vector3(-0.5, 0, 0.5), 0.0, 50.0, 20.5, true)
+	cam_rig.set_view(center + Vector3(-0.5, 0, 0.5), 0.0, 48.0, 20.5, true)
 	hud.settlement.visible = false
 	hud.preview_panel.hide_preview()
 	hud.hide_hover_bubble()
 	hud.log_rt.clear()
 	hud.push_log("[color=#f2bf52]【作战简报】%s[/color]" % str(level_data.get("name", "")))
 	hud.push_log(str(level_data.get("briefing", "")))
-	hud.show_banner("第 1 回合 · 我方伏击行动", ViewSettings.COL_GOLD, 1.6)
+	if state.phase == &"deployment":
+		hud.show_banner("战前部署 · 布置北侧伏击阵地", ViewSettings.COL_GOLD, 1.8)
+	else:
+		hud.show_banner("第 1 回合 · 我方伏击行动", ViewSettings.COL_GOLD, 1.6)
 	var pids: Array[StringName] = sim.get_unit_ids(&"player")
 	if not pids.is_empty():
 		select_unit(pids[0])
@@ -244,14 +260,9 @@ func _sync_all_pieces() -> void:
 			p.visible = true
 			if u.has_facing:
 				p.set_facing_dir_index(u.facing, true)
+			p.sync_steps(u.steps)
 			p.set_entrenched(u.entrenched)
 			p.set_overwatch(u.overwatch)
-			var extra_arr: Array[String] = []
-			if u.overwatch:
-				extra_arr.append("【警戒】")
-			if u.entrenched:
-				extra_arr.append("散兵坑")
-			p.set_info(u.strength, u.suppression, u.pinned, u.is_dragging(), (not u.has_fired) and u.faction == &"player" and state.is_concealing(u.hex), " ".join(extra_arr))
 			p.set_selected(id == selected_unit)
 		elif unit_pieces.has(id):
 			var p2: Piece = unit_pieces[id]
@@ -328,6 +339,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_undo_pressed()
 					get_viewport().set_input_as_handled()
 					return
+				KEY_R:
+					if sim != null and sim.get_state().phase == &"deployment":
+						_on_deploy_rotate_pressed()
+						get_viewport().set_input_as_handled()
+						return
 				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
 					var slot: int = ke.physical_keycode - KEY_1 + 1
 					var oid: StringName = hud.hotkey_order(slot)
@@ -424,6 +440,19 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		return
 	var uid: StringName = picked.get("unit_id", &"")
 	var mp: Vector2 = get_viewport().get_mouse_position()
+	# 0) 战前部署期悬停部署格：预览隐蔽性与公路视野
+	if state.phase == &"deployment":
+		if state.deploy_hexes.has(h):
+			var los_road: int = 0
+			for rh: Vector2i in state.convoy_route:
+				if HexUtil.distance(h, rh) <= 3 and sim.has_los(h, rh):
+					los_road += 1
+			var btxt: String = "[color=#70e070]伏击部署格[/color] — %s（掩护 %d）%s\n可覆盖公路 %d 格射界  |  左键部署/一键换位" % [
+				state.terrain_name(h), state.cover_at(h), " [隐蔽]" if state.is_concealing(h) else "", los_road
+			]
+			hud.show_hover_bubble(mp, btxt)
+			hud.set_tip("左键将选中部队部署至此格（已有友军则一键互换）")
+		return
 	# 1) 悬停敌方单位：高亮该敌人的真实有效射界 + 警戒区；若已选我方且在射程内显示旋转锁定准星环与轻量预判条
 	if uid != &"":
 		var eu: UnitState = state.get_unit(uid)
@@ -489,8 +518,8 @@ func _build_enemy_hover_bubble(eu: UnitState) -> String:
 	if pv.will_break_overwatch:
 		tags.append("[color=#80d8ff]破警戒[/color]")
 	var t_str: String = ("  " + " ".join(tags)) if not tags.is_empty() else ""
-	return "[color=#f2bf52]%s[/color] (%sAP)  预计 [b]-%d~%d[/b] 兵力 | +%d 压%s\n[color=#a89880]左键点击展开详细战果并切换指令[/color]" % [
-		olabel, UnitCard.fmt_ap(pv.ap_cost), pv.expected_damage_min, pv.expected_damage_max, pv.expected_suppression, t_str
+	return "[color=#f2bf52]%s[/color] (%sAP)  预计消灭 [b]%d~%d步[/b] | 压制 %d步%s\n[color=#a89880]左键点击展开详细战果并切换指令[/color]" % [
+		olabel, UnitCard.fmt_ap(pv.ap_cost), pv.expected_kills_min, pv.expected_kills_max, pv.expected_suppressions, t_str
 	]
 
 
@@ -538,6 +567,23 @@ func _handle_left_click() -> void:
 	var state: BattleState = sim.get_state()
 	var clicked_uid: StringName = picked.get("unit_id", &"")
 	var clicked_hex: Vector2i = picked.get("hex", Vector2i(-999, -999))
+	# 0) 战前部署期点击：选我方单位或部署/互换到绿色部署格
+	if state.phase == &"deployment":
+		if selected_unit != &"" and state.deploy_hexes.has(clicked_hex):
+			var su_d: UnitState = state.get_unit(selected_unit)
+			if su_d != null and su_d.hex != clicked_hex:
+				Sfx.play(&"move")
+				_execute_cmd({"type": "deploy_move", "unit": selected_unit, "to": clicked_hex})
+				return
+		if clicked_uid != &"":
+			var cu: UnitState = state.get_unit(clicked_uid)
+			if cu != null and cu.faction == &"player":
+				Sfx.play(&"ui_select")
+				select_unit(clicked_uid)
+				return
+			elif cu != null:
+				hud.unit_card.show_unit(cu, state.terrain_name(cu.hex), state.cover_at(cu.hex))
+		return
 	# 1) 若处于特定攻击指令选目标状态
 	if active_order in ATTACK_ORDERS and selected_unit != &"":
 		var entry: Dictionary = _find_legal_order(active_order)
@@ -767,6 +813,23 @@ func _on_threat_toggled(on: bool) -> void:
 	_refresh_highlights()
 
 
+func _on_start_battle_pressed() -> void:
+	if busy or sim == null or sim.get_state().phase != &"deployment":
+		return
+	Sfx.play(&"deploy_start")
+	_execute_cmd({"type": "start_battle"})
+
+
+func _on_deploy_rotate_pressed() -> void:
+	if busy or sim == null or sim.get_state().phase != &"deployment" or selected_unit == &"":
+		return
+	var u: UnitState = sim.get_state().get_unit(selected_unit)
+	if u == null:
+		return
+	Sfx.play(&"ui_click")
+	_execute_cmd({"type": "deploy_face", "unit": selected_unit, "facing": (u.facing + 1) % 6})
+
+
 func _on_end_turn_pressed() -> void:
 	if busy:
 		return
@@ -793,6 +856,18 @@ func _refresh_highlights() -> void:
 	if sim == null:
 		return
 	var state: BattleState = sim.get_state()
+	# 0) 战前部署阶段：绿色伏击部署区 + 车队预计路线虚线 + 炮楼正面射界
+	if state.phase == &"deployment":
+		if not state.deploy_hexes.is_empty():
+			board.show_hexes("deploy", state.deploy_hexes, "fill", 0.04)
+		if state.convoy_route.size() >= 2:
+			board.show_path(state.convoy_route, "convoy_route")
+		if state.units.has(&"blockhouse") and (state.units[&"blockhouse"] as UnitState).is_active():
+			var bh_r: Dictionary = sim.get_attack_range_info(&"blockhouse", &"mg_suppress")
+			var bh_los: Array = bh_r.get("in_range_los", [])
+			if not bh_los.is_empty():
+				board.show_hexes("enemy_range", bh_los, "fill", 0.03)
+		return
 	# 1) 敌方火力网热力层（V 开关）
 	if show_threat_map:
 		var tmap: Dictionary = sim.get_enemy_threat_map()
@@ -1014,6 +1089,24 @@ func _play_one_event(ev: Dictionary) -> void:
 				hud.push_log("[color=#c8b880]%s 构筑散兵坑（掩护 -1）[/color]" % _unit_name(uid_en))
 		"attack_resolved":
 			await _anim_attack(ev)
+		"battle_started":
+			Sfx.play(&"deploy_start")
+			hud.push_log("[color=#f2bf52]══ 伏击打响！战斗开始 ══[/color]")
+		"pow_captured":
+			Sfx.play(&"pow_capture")
+			var up_id: StringName = StringName(ev.get("unit", &""))
+			var ph: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
+			var intel: Dictionary = ev.get("intel", {})
+			var summary: String = str(intel.get("summary", "敌军情报已获取（警戒 -1，弹药 +1）"))
+			if board.has_hex(ph):
+				fx.popup(board.hex_top(ph) + Vector3(0, 1.0, 0), "生擒俘虏！情报+1", ViewSettings.COL_GOLD, 56, 1.5)
+			hud.push_log("[color=#f2bf52]【生擒俘虏】%s 俘敌审讯：%s[/color]" % [_unit_name(up_id), summary])
+		"straggler_rallied":
+			var ur_id: StringName = StringName(ev.get("unit", &""))
+			var rh: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
+			if board.has_hex(rh):
+				fx.popup(board.hex_top(rh) + Vector3(0, 1.0, 0), "收拢失散兵！", ViewSettings.COL_GREEN, 52, 1.3)
+			hud.push_log("[color=#70e070]【收拢归建】%s 收拢我方失散人员[/color]" % _unit_name(ur_id))
 		"unit_damaged":
 			var uid2: StringName = StringName(ev.get("unit", &""))
 			if unit_pieces.has(uid2):
@@ -1021,13 +1114,17 @@ func _play_one_event(ev: Dictionary) -> void:
 				p.anim_hit_shake()
 				var u: UnitState = state.get_unit(uid2)
 				if u != null:
-					p.set_info(int(ev.get("strength", u.strength)), u.suppression, u.pinned, u.is_dragging(), false)
+					p.sync_steps(u.steps)
 		"unit_suppressed":
 			var uid3: StringName = StringName(ev.get("unit", &""))
 			var pinned: bool = bool(ev.get("pinned", false))
-			if pinned and unit_pieces.has(uid3):
-				fx.popup((unit_pieces[uid3] as Piece).position + Vector3(0, 1.0, 0), "钉死！", Color(1.0, 0.35, 0.25), 54, 1.2)
-				hud.push_log("[color=#ff7755]%s 被压制钉死！[/color]" % _unit_name(uid3))
+			if unit_pieces.has(uid3):
+				var u3: UnitState = state.get_unit(uid3)
+				if u3 != null:
+					(unit_pieces[uid3] as Piece).sync_steps(u3.steps)
+				if pinned:
+					fx.popup((unit_pieces[uid3] as Piece).position + Vector3(0, 1.0, 0), "钉死！", Color(1.0, 0.35, 0.25), 54, 1.2)
+					hud.push_log("[color=#ff7755]%s 被压制钉死！[/color]" % _unit_name(uid3))
 		"unit_retreated":
 			var uid_r: StringName = StringName(ev.get("unit", &""))
 			var to_r: Vector2i = HexUtil.from_array(ev.get("to", Vector2i.ZERO))
@@ -1240,9 +1337,9 @@ func _anim_attack(ev: Dictionary) -> void:
 	var att_id: StringName = StringName(ev.get("attacker", &""))
 	var tgt_id: StringName = StringName(ev.get("target", &""))
 	var order_id: StringName = StringName(ev.get("order", &""))
-	var dmg: int = int(ev.get("damage", 0))
-	var supp: int = int(ev.get("suppression", 0))
-	var counter: int = int(ev.get("counter_damage", 0))
+	var sk: int = int(ev.get("steps_killed", 0))
+	var ss: int = int(ev.get("steps_suppressed", 0))
+	var counter: int = int(ev.get("counter_kills", ev.get("counter_damage", 0)))
 	var bugle: bool = bool(ev.get("bugle_shock", false))
 	var from_p: Vector3 = (unit_pieces[att_id] as Piece).position if unit_pieces.has(att_id) else Vector3.ZERO
 	var to_p: Vector3 = (unit_pieces[tgt_id] as Piece).position if unit_pieces.has(tgt_id) else Vector3.ZERO
@@ -1287,18 +1384,22 @@ func _anim_attack(ev: Dictionary) -> void:
 							(unit_pieces[sid] as Piece).anim_hit_shake()
 				fx.bugle(to_p, sp_pos)
 			var pop_col: Color = Color(1.0, 0.32, 0.22) if bugle else Color(1.0, 0.88, 0.45)
-			var pop_txt: String = "-%d" % dmg if dmg > 0 else "压制"
-			if supp > 0:
-				pop_txt += " 压+%d" % supp
-			fx.popup(to_p + Vector3(0, 0.85, 0), pop_txt, pop_col, 54, 1.2)
+			var pop_parts: Array[String] = []
+			if sk > 0:
+				pop_parts.append("消灭%d步" % sk)
+			if ss > 0:
+				pop_parts.append("压制%d步" % ss)
+			if pop_parts.is_empty():
+				pop_parts.append("压制")
+			fx.popup(to_p + Vector3(0, 0.90, 0), " ".join(pop_parts), pop_col, 54, 1.2)
 			if counter > 0:
 				ap.anim_hit_shake()
-				fx.popup(from_p + Vector3(0, 0.85, 0), "反击 -%d" % counter, Color(1.0, 0.45, 0.35), 46, 1.1)
+				fx.popup(from_p + Vector3(0, 0.90, 0), "反击 -%d步" % counter, Color(1.0, 0.45, 0.35), 46, 1.1)
 	var olabel: String = str(BattleHUD.ORDER_NAMES.get(order_id, String(order_id)))
 	var tag: String = " [color=#f2bf52]【冲锋号震慑】[/color]" if bugle else ""
-	var msg: String = "%s [%s]→ %s%s：伤%d 压+%d" % [_unit_name(att_id), olabel, _unit_name(tgt_id), tag, dmg, supp]
+	var msg: String = "%s [%s]→ %s%s：消灭%d步 压制%d步" % [_unit_name(att_id), olabel, _unit_name(tgt_id), tag, sk, ss]
 	if counter > 0:
-		msg += "（反击-%d）" % counter
+		msg += "（反击-%d步）" % counter
 	hud.push_log(msg)
 	await _wait(0.24)
 

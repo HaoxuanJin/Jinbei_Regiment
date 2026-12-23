@@ -1,13 +1,11 @@
 class_name UnitCard
 extends PanelContainer
-## M1.5 单位详情卡：6 AP 统一池 / 有效兵力 / 压制 / 弹药 / 警戒与散兵坑状态 / 连长与词条。
+## M2.5 单位详情卡：UoC2 圆点与立体圆角方形特种兵牌 + 6 AP 统一池 + 有效战力 + 弹药/状态 + 连长与词条。
 
 var _name: Label
 var _sub: Label
-var _str_bar: ProgressBar
-var _str_val: Label
-var _sup_bar: ProgressBar
-var _sup_val: Label
+var _pip_bar: PipBadgeBar
+var _step_summary: Label
 var _ammo_val: Label
 var _ap_val: Label
 var _status_lb: Label
@@ -15,7 +13,7 @@ var _cmd_box: VBoxContainer
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(320, 0)
+	custom_minimum_size = Vector2(335, 0)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 	add_child(vb)
@@ -34,15 +32,17 @@ func _ready() -> void:
 	_sub.add_theme_font_size_override("font_size", 13)
 	_sub.add_theme_color_override("font_color", ViewSettings.COL_DIM)
 	vb.add_child(_sub)
-	var r1: HBoxContainer = _bar_row("兵力", Color(0.4, 0.78, 0.35))
-	_str_bar = r1.get_meta("bar")
-	_str_val = r1.get_meta("val")
-	vb.add_child(r1)
-	var r2: HBoxContainer = _bar_row("压制", Color(0.9, 0.42, 0.16))
-	_sup_bar = r2.get_meta("bar")
-	_sup_bar.max_value = 10.0
-	_sup_val = r2.get_meta("val")
-	vb.add_child(r2)
+	# UoC2 圆点 + 立体圆角方形特种兵牌
+	var pip_row: HBoxContainer = HBoxContainer.new()
+	pip_row.add_theme_constant_override("separation", 8)
+	_pip_bar = PipBadgeBar.new()
+	pip_row.add_child(_pip_bar)
+	_step_summary = Label.new()
+	_step_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_step_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_step_summary.add_theme_font_size_override("font_size", 13)
+	pip_row.add_child(_step_summary)
+	vb.add_child(pip_row)
 	var r3: HBoxContainer = HBoxContainer.new()
 	_ammo_val = Label.new()
 	_ammo_val.add_theme_font_size_override("font_size", 14)
@@ -57,31 +57,6 @@ func _ready() -> void:
 	_cmd_box.add_theme_constant_override("separation", 2)
 	vb.add_child(_cmd_box)
 	visible = false
-
-
-func _bar_row(label: String, col: Color) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	var lb: Label = Label.new()
-	lb.text = label
-	lb.custom_minimum_size = Vector2(40, 0)
-	lb.add_theme_font_size_override("font_size", 14)
-	row.add_child(lb)
-	var bar: ProgressBar = ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 14)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("fill", ViewSettings.make_box(col, Color(0, 0, 0, 0), 0, 2))
-	row.add_child(bar)
-	var val: Label = Label.new()
-	val.custom_minimum_size = Vector2(76, 0)
-	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val.add_theme_font_size_override("font_size", 13)
-	row.add_child(val)
-	row.set_meta("bar", bar)
-	row.set_meta("val", val)
-	return row
 
 
 static func fmt_ap(v: float) -> String:
@@ -105,14 +80,15 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 	_ap_val.text = "AP %s/%s" % [fmt_ap(u.ap), fmt_ap(max_a)]
 	var cov_str: String = "%d" % cover if cover != 0 else "0"
 	var eff_s: float = u.effective_strength()
-	_sub.text = "%s  |  有效兵力 %.0f  |  %s (掩护 %s)" % [
+	_sub.text = "%s  |  有效战力 %.1f  |  %s (掩护 %s)" % [
 		"我军" if is_p else "日军", eff_s, terrain_name, cov_str
 	]
-	_str_bar.max_value = float(maxi(1, u.start_strength))
-	_str_bar.value = float(u.strength)
-	_str_val.text = "%d/%d" % [u.strength, u.start_strength]
-	_sup_bar.value = float(u.suppression)
-	_sup_val.text = "%d/10" % u.suppression
+	_pip_bar.set_steps(u.steps, u.faction, 18.0)
+	var act_n: int = u.active_steps()
+	var tot_n: int = u.total_steps()
+	var sup_n: int = u.suppressed_steps()
+	_step_summary.text = "活跃 %d/%d 步%s" % [act_n, tot_n, ("（压制 %d）" % sup_n) if sup_n > 0 else ""]
+	_step_summary.add_theme_color_override("font_color", ViewSettings.COL_RED if u.pinned else ViewSettings.COL_TEXT)
 	_ammo_val.text = "弹药：%s" % ("充足" if not is_p else ("%d/%d" % [u.ammo, u.ammo_cap()]))
 	var tags: Array[String] = []
 	if u.pinned:
@@ -121,6 +97,8 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 		tags.append("【警戒】")
 	if u.entrenched:
 		tags.append("散兵坑")
+	if u.intel_marked:
+		tags.append("情报弱点+1")
 	if u.is_dragging():
 		tags.append("拖拽:%s" % (asset_name if asset_name != "" else String(u.dragging)))
 	elif not u.has_fired and is_p:

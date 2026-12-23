@@ -1,21 +1,21 @@
 class_name TerrainStyle
 extends RefCounted
-## 地形视觉表（表现层自有）：高度、顶面/侧面颜色、起伏。含 M1.5 新增焦土/废墟/被破坏公路。
+## M2.5 冷峻真实 3D 战场地形视觉表（低饱和华北秋冬色调：干裂黄土、灰褐高地、暗绿枯高粱、泥泞土路、焦土与废墟）。
 
-const BASE: float = 0.22
+const BASE: float = 0.0
 
 const STYLES: Dictionary = {
-	"L": {"name": "黄土塬地", "h": 0.34, "top": Color(0.74, 0.60, 0.38), "side": Color(0.62, 0.47, 0.28), "bump": 0.025},
-	"S": {"name": "高粱地", "h": 0.36, "top": Color(0.52, 0.48, 0.24), "side": Color(0.58, 0.44, 0.26), "bump": 0.02},
-	"S_BURNT": {"name": "焦土", "h": 0.34, "top": Color(0.24, 0.20, 0.17), "side": Color(0.45, 0.36, 0.24), "bump": 0.02},
-	"G": {"name": "暗沟河谷", "h": 0.16, "top": Color(0.40, 0.42, 0.25), "side": Color(0.50, 0.38, 0.24), "bump": 0.03},
-	"V": {"name": "土坯村院", "h": 0.36, "top": Color(0.66, 0.55, 0.38), "side": Color(0.58, 0.45, 0.29), "bump": 0.01},
-	"V_RUIN": {"name": "村院废墟", "h": 0.35, "top": Color(0.46, 0.40, 0.32), "side": Color(0.50, 0.40, 0.28), "bump": 0.025},
-	"H": {"name": "高地", "h": 0.66, "top": Color(0.62, 0.52, 0.34), "side": Color(0.55, 0.42, 0.27), "bump": 0.05},
-	"R": {"name": "公路", "h": 0.33, "top": Color(0.70, 0.62, 0.47), "side": Color(0.60, 0.47, 0.30), "bump": 0.008},
-	"R_BROKEN": {"name": "被破坏公路", "h": 0.30, "top": Color(0.48, 0.40, 0.30), "side": Color(0.54, 0.42, 0.28), "bump": 0.03},
-	"B": {"name": "砖石炮楼", "h": 0.66, "top": Color(0.50, 0.48, 0.44), "side": Color(0.45, 0.40, 0.34), "bump": 0.01},
-	"W": {"name": "河/陡崖", "h": 0.08, "top": Color(0.22, 0.33, 0.38), "side": Color(0.40, 0.33, 0.24), "bump": 0.0},
+	"L": {"name": "黄土塬地", "h": 0.42, "top": Color(0.49, 0.43, 0.34), "side": Color(0.42, 0.36, 0.28), "bump": 0.04},
+	"S": {"name": "高粱地", "h": 0.44, "top": Color(0.39, 0.37, 0.25), "side": Color(0.36, 0.32, 0.22), "bump": 0.03},
+	"S_BURNT": {"name": "焦土", "h": 0.40, "top": Color(0.18, 0.16, 0.14), "side": Color(0.24, 0.21, 0.18), "bump": 0.02},
+	"G": {"name": "暗沟河谷", "h": 0.08, "top": Color(0.30, 0.31, 0.23), "side": Color(0.34, 0.30, 0.22), "bump": 0.04},
+	"V": {"name": "土坯村院", "h": 0.44, "top": Color(0.45, 0.39, 0.31), "side": Color(0.38, 0.33, 0.26), "bump": 0.015},
+	"V_RUIN": {"name": "村院废墟", "h": 0.42, "top": Color(0.34, 0.30, 0.26), "side": Color(0.32, 0.28, 0.24), "bump": 0.03},
+	"H": {"name": "高地", "h": 0.96, "top": Color(0.46, 0.40, 0.32), "side": Color(0.38, 0.33, 0.26), "bump": 0.06},
+	"R": {"name": "公路", "h": 0.38, "top": Color(0.48, 0.44, 0.37), "side": Color(0.40, 0.36, 0.30), "bump": 0.01},
+	"R_BROKEN": {"name": "被破坏公路", "h": 0.32, "top": Color(0.33, 0.29, 0.24), "side": Color(0.34, 0.29, 0.24), "bump": 0.03},
+	"B": {"name": "砖石炮楼", "h": 0.96, "top": Color(0.40, 0.38, 0.35), "side": Color(0.35, 0.32, 0.29), "bump": 0.01},
+	"W": {"name": "河/陡崖", "h": -0.18, "top": Color(0.18, 0.24, 0.27), "side": Color(0.28, 0.25, 0.20), "bump": 0.0},
 }
 
 
@@ -30,4 +30,4 @@ static func height(code: String) -> float:
 
 
 static func display_name(code: String) -> String:
-	return String(style(code)["name"])
+	return str(style(code)["name"])

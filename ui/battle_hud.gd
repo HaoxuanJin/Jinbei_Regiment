@@ -6,6 +6,8 @@ signal order_selected(order_id: StringName)
 signal preview_order_switched(order_id: StringName)
 signal unit_tab_selected(unit_id: StringName)
 signal end_turn_pressed
+signal start_battle_pressed
+signal deploy_rotate_pressed
 signal undo_pressed
 signal threat_toggled(enabled: bool)
 signal withdraw_all_confirmed
@@ -21,6 +23,7 @@ const ORDER_NAMES: Dictionary = {
 	&"feint": "佯攻牵制",
 	&"volley": "精准齐射",
 	&"mg_suppress": "机枪压制",
+	&"grenadier": "迫击炮曲射",
 	&"ambush": "沟壑奇袭",
 	&"melee": "白刃突袭",
 	&"overwatch": "警戒伏击",
@@ -35,11 +38,14 @@ const ORDER_NAMES: Dictionary = {
 var round_lb: Label
 var phase_lb: Label
 var warn_lb: Label
+var pow_lb: Label
 var alert_clock: AlertClock
 var unit_tabs: HBoxContainer
 var obj_box: VBoxContainer
 var unit_card: UnitCard
 var order_bar: HBoxContainer
+var deploy_bar: HBoxContainer
+var plate_layer: UnitPlateLayer
 var preview_panel: CombatPreviewPanel
 var hover_panel: PanelContainer
 var hover_lb: RichTextLabel
@@ -49,6 +55,8 @@ var banner_lb: Label
 var btn_threat: Button
 var btn_undo: Button
 var btn_end_turn: Button
+var btn_start_battle: Button
+var btn_deploy_rot: Button
 var btn_withdraw: Button
 var btn_speed: Button
 var btn_skip: Button
@@ -66,6 +74,8 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	plate_layer = UnitPlateLayer.new()
+	root.add_child(plate_layer)
 	_build_top_bar(root)
 	_build_objectives(root)
 	_build_bottom_left(root)
@@ -135,6 +145,11 @@ func _build_top_bar(root: Control) -> void:
 	unit_tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	unit_tabs.add_theme_constant_override("separation", 6)
 	hb.add_child(unit_tabs)
+	pow_lb = Label.new()
+	pow_lb.visible = false
+	pow_lb.add_theme_font_size_override("font_size", 14)
+	pow_lb.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	hb.add_child(pow_lb)
 	btn_threat = Button.new()
 	btn_threat.text = "敌方火力网 [V]"
 	btn_threat.toggle_mode = true
@@ -229,6 +244,27 @@ func _build_bottom_center(root: Control) -> void:
 	order_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	order_bar.add_theme_constant_override("separation", 4)
 	hb.add_child(order_bar)
+	deploy_bar = HBoxContainer.new()
+	deploy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deploy_bar.add_theme_constant_override("separation", 10)
+	deploy_bar.visible = false
+	var d_hint: Label = Label.new()
+	d_hint.text = "战前部署：左键选单位，点绿色部署格换位/摆放"
+	d_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_hint.add_theme_font_size_override("font_size", 14)
+	d_hint.add_theme_color_override("font_color", ViewSettings.COL_GREEN)
+	deploy_bar.add_child(d_hint)
+	btn_deploy_rot = Button.new()
+	btn_deploy_rot.text = "旋转朝向 [R]"
+	btn_deploy_rot.pressed.connect(func() -> void: deploy_rotate_pressed.emit())
+	deploy_bar.add_child(btn_deploy_rot)
+	btn_start_battle = Button.new()
+	btn_start_battle.text = "伏击就绪 · 开始行动"
+	btn_start_battle.custom_minimum_size = Vector2(190, 40)
+	btn_start_battle.add_theme_font_size_override("font_size", 16)
+	btn_start_battle.pressed.connect(func() -> void: start_battle_pressed.emit())
+	deploy_bar.add_child(btn_start_battle)
+	hb.add_child(deploy_bar)
 	btn_undo = Button.new()
 	btn_undo.text = "撤销移动 [Z]"
 	btn_undo.disabled = true
@@ -347,11 +383,19 @@ func _cycle_speed() -> void:
 
 
 func refresh_state(state: BattleState, selected_id: StringName, busy: bool, can_undo: bool = false) -> void:
-	round_lb.text = "第 %d / %d 回合" % [state.current_round, state.turn_limit]
-	var ph_cn: Dictionary = {&"player": "我方行动阶段", &"enemy": "敌军行动阶段", &"end": "回合结算", &"over": "战斗结束"}
+	var is_deploy: bool = (state.phase == &"deployment")
+	round_lb.text = "战前部署阶段" if is_deploy else ("第 %d / %d 回合" % [state.current_round, state.turn_limit])
+	var ph_cn: Dictionary = {&"deployment": "布置北侧伏击阵地", &"player": "我方行动阶段", &"enemy": "敌军行动阶段", &"end": "回合结算", &"over": "战斗结束"}
 	phase_lb.text = str(ph_cn.get(state.phase, String(state.phase)))
-	phase_lb.add_theme_color_override("font_color", ViewSettings.COL_GREEN if state.phase == &"player" else ViewSettings.COL_RED)
+	phase_lb.add_theme_color_override("font_color", ViewSettings.COL_GOLD if is_deploy else (ViewSettings.COL_GREEN if state.phase == &"player" else ViewSettings.COL_RED))
 	alert_clock.set_alert(state.alert)
+	pow_lb.visible = state.pows_captured > 0 or state.stragglers_rallied > 0
+	if pow_lb.visible:
+		pow_lb.text = "俘虏 %d | 收拢 %d" % [state.pows_captured, state.stragglers_rallied]
+	order_bar.visible = not is_deploy
+	deploy_bar.visible = is_deploy
+	btn_end_turn.visible = not is_deploy
+	btn_undo.visible = not is_deploy
 	var reinf_r: int = state.next_reinforcement_round()
 	var warned: bool = bool(state.reinforcement.get("warned", false))
 	var arrived: bool = bool(state.reinforcement.get("arrived", false))

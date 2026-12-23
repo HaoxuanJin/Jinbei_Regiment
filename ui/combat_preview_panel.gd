@@ -172,33 +172,32 @@ func show_preview(order_label: String, attacker_name: String, target_name: Strin
 			_shift_box.add_child(row)
 	for c: Node in _result_box.get_children():
 		c.queue_free()
-	var d_min: int = int(preview.get("expected_damage_min")) if preview.get("expected_damage_min") != null else 0
-	var d_max: int = int(preview.get("expected_damage_max")) if preview.get("expected_damage_max") != null else 0
-	var d_exp: int = int(preview.get("expected_damage")) if preview.get("expected_damage") != null else 0
-	var s_exp: int = int(preview.get("expected_suppression")) if preview.get("expected_suppression") != null else 0
+	var k_min: int = int(preview.expected_kills_min)
+	var k_max: int = int(preview.expected_kills_max)
+	var k_exp: int = int(preview.expected_kills)
+	var s_exp: int = int(preview.expected_suppressions)
 	var res_lb: Label = Label.new()
-	res_lb.text = "预计杀伤：%d～%d 兵力（均值 %d）  |  压制 +%d" % [d_min, d_max, d_exp, s_exp]
+	res_lb.text = "预计战果：消灭 %d～%d 步（均 %d） | 压制 %d 步" % [k_min, k_max, k_exp, s_exp]
 	res_lb.add_theme_font_size_override("font_size", 14)
 	res_lb.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
 	_result_box.add_child(res_lb)
 	var badges: Array[String] = []
 	var badge_col: Color = ViewSettings.COL_GOLD
-	if bool(preview.get("shatter_risk")):
-		badges.append("【围歼！无退路额外重创】")
+	if bool(preview.shatter_risk):
+		badges.append("【围歼！额外消灭 1 步并全压制】")
 		badge_col = Color(1.0, 0.3, 0.22)
-	elif bool(preview.get("retreat_likely")):
+	elif bool(preview.retreat_likely):
 		badges.append("【预计击退】")
-	if bool(preview.get("bugle_likely")):
-		badges.append("【冲锋号震慑！+20%伤 溅射+3压】")
-	if bool(preview.get("will_break_overwatch")):
+	if bool(preview.bugle_likely):
+		badges.append("【冲锋号震慑！相邻敌军压制】")
+	if bool(preview.will_break_overwatch):
 		badges.append("【打断敌方警戒】")
 	_badges_lb.text = " ".join(badges)
 	_badges_lb.add_theme_color_override("font_color", badge_col)
 	_badges_lb.visible = not badges.is_empty()
 	var warns: Array[String] = []
-	var c_dmg: int = int(preview.get("expected_counter_damage")) if preview.get("expected_counter_damage") != null else 0
-	if c_dmg > 0:
-		warns.append("白刃反击：预计承受约 %d 兵力损失" % c_dmg)
+	if preview.expected_counter_kills > 0 or preview.expected_counter_suppressions > 0:
+		warns.append("白刃反击：预计承受 -%d 步消灭 / %d 步压制" % [preview.expected_counter_kills, preview.expected_counter_suppressions])
 	if not preview.valid and preview.reason != "":
 		warns.append("不可执行：%s" % preview.reason)
 	_warn_lb.text = "\n".join(warns)

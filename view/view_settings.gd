@@ -22,6 +22,8 @@ var sfx_volume: float = 0.9
 var anim_speed: float = 1.0        # 1 / 2 / 4
 var window_mode: int = 0           # 0 窗口 / 1 全屏 / 2 无边框全屏
 var skip_enemy_dice: bool = false
+var pending_seed: int = 193909
+var start_in_deployment: bool = true
 
 var ui_font: SystemFont
 var title_font: SystemFont

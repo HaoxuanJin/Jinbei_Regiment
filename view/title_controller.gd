@@ -1,11 +1,14 @@
 class_name TitleController
 extends Node3D
-## 标题界面：窑洞沙盘 3D 实时慢速环绕背景 + 汉字标题与开始战斗/设置/退出按钮。
+## M2.5 主标题：冷峻真实 3D 华北秋暮战场慢速环绕背景 + 开始战役（弹出作战简报与选关/种子弹窗）/设置/退出。
 
 var _board: HexBoard
 var _env: TableEnvironment
 var _cam: CameraRig
 var _settings: SettingsModal
+var _briefing_modal: ColorRect
+var _seed_edit: LineEdit
+var _level_data: Dictionary = {}
 
 
 func _ready() -> void:
@@ -19,12 +22,12 @@ func _build_bg() -> void:
 	_board = HexBoard.new()
 	add_child(_board)
 	var f: FileAccess = FileAccess.open("res://data/levels/l01_convoy_ambush.json", FileAccess.READ)
-	var lvl: Dictionary = JSON.parse_string(f.get_as_text()) if f != null else {}
+	_level_data = JSON.parse_string(f.get_as_text()) if f != null else {}
 	if f != null:
 		f.close()
-	var rows: Array = lvl.get("terrain", [])
+	var rows: Array = _level_data.get("terrain", [])
 	var ext: Array[Vector2i] = []
-	for pt: Variant in lvl.get("extraction", []):
+	for pt: Variant in _level_data.get("extraction", []):
 		if pt is Array and (pt as Array).size() >= 2:
 			ext.append(HexLayout.offset_to_axial(int(pt[0]), int(pt[1])))
 	_board.build(rows, ext)
@@ -35,22 +38,21 @@ func _build_bg() -> void:
 	_env.build(center, extent)
 	_cam = CameraRig.new()
 	_cam.input_enabled = false
-	_cam.auto_orbit = 0.08
+	_cam.auto_orbit = 0.06
 	add_child(_cam)
-	_cam.set_view(center, 0.35, 38.0, 21.0, true)
+	_cam.set_view(center, 0.35, 34.0, 21.5, true)
 
 
 func _build_ui() -> void:
 	var cl: CanvasLayer = CanvasLayer.new()
 	add_child(cl)
 	var root: Control = Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cl.add_child(root)
-	# 左侧暗色渐变遮罩
 	var veil: ColorRect = ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	veil.offset_right = 560
-	veil.color = Color(0.05, 0.035, 0.025, 0.82)
+	veil.color = Color(0.04, 0.045, 0.05, 0.84)
 	root.add_child(veil)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.anchor_left = 0.0
@@ -71,12 +73,12 @@ func _build_ui() -> void:
 	title.text = "晋 北 铁 流"
 	title.add_theme_font_override("font", ViewSettings.title_font)
 	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
-	title.add_theme_color_override("font_outline_color", Color(0.15, 0.05, 0.03, 0.95))
+	title.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84))
+	title.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.05, 0.95))
 	title.add_theme_constant_override("outline_size", 8)
 	vb.add_child(title)
 	var sub: Label = Label.new()
-	sub.text = "敌后主力团六角格战棋 × 6 AP 战术协同 × 夺炮突围"
+	sub.text = "敌后主力团六角格战棋 × UoC2 步数协同 × 夺炮突围"
 	sub.add_theme_font_size_override("font_size", 16)
 	sub.add_theme_color_override("font_color", ViewSettings.COL_DIM)
 	vb.add_child(sub)
@@ -84,12 +86,12 @@ func _build_ui() -> void:
 	sp.custom_minimum_size = Vector2(0, 18)
 	vb.add_child(sp)
 	var btn_start: Button = Button.new()
-	btn_start.text = "开始战斗 — 伏击日军公路运输队"
+	btn_start.text = "开始战役 — 第一幕 · 伏击日军运输队"
 	btn_start.custom_minimum_size = Vector2(0, 50)
 	btn_start.add_theme_font_size_override("font_size", 19)
 	btn_start.pressed.connect(func() -> void:
 		Sfx.play(&"ui_click")
-		get_tree().change_scene_to_file("res://scenes/battle.tscn")
+		open_briefing()
 	)
 	vb.add_child(btn_start)
 	var btn_set: Button = Button.new()
@@ -108,15 +110,153 @@ func _build_ui() -> void:
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
 	vb.add_child(btn_quit)
 	var foot: Label = Label.new()
-	foot.text = "操作：左键选棋/直点敌人开火 | 右键短按取消/拖动平移 | Tab 切单位 | 1-6 指令 | Z 撤销移动 | V 火力网"
+	foot.text = "操作：左键选棋/直点敌人开火 | 右键短按取消/拖动平移 | Tab 切单位 | 1-6 指令 | Z 撤销 | V 火力网"
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	foot.offset_left = 24
 	foot.offset_bottom = -16
 	foot.offset_top = -40
-	foot.offset_right = 800
+	foot.offset_right = 880
 	foot.add_theme_font_size_override("font_size", 13)
 	foot.add_theme_color_override("font_color", ViewSettings.COL_DIM)
 	root.add_child(foot)
+	_build_briefing_modal(root)
 	_settings = SettingsModal.new()
 	_settings.visible = false
 	root.add_child(_settings)
+
+
+func open_briefing() -> void:
+	if _briefing_modal:
+		_briefing_modal.visible = true
+
+
+func _build_briefing_modal(root: Control) -> void:
+	_briefing_modal = ColorRect.new()
+	_briefing_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_briefing_modal.color = Color(0.02, 0.025, 0.03, 0.82)
+	_briefing_modal.visible = false
+	root.add_child(_briefing_modal)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_briefing_modal.add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(880, 560)
+	var sb: StyleBoxFlat = ViewSettings.make_box(Color(0.10, 0.11, 0.12, 0.98), ViewSettings.COL_BORDER, 2, 6)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var hdr: Label = Label.new()
+	hdr.text = "作战命令 · %s" % str(_level_data.get("name", "伏击日军公路运输队与拔除炮楼"))
+	hdr.add_theme_font_override("font", ViewSettings.title_font)
+	hdr.add_theme_font_size_override("font_size", 28)
+	hdr.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	vb.add_child(hdr)
+	var brief: Label = Label.new()
+	brief.text = str(_level_data.get("briefing", ""))
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brief.add_theme_font_size_override("font_size", 15)
+	vb.add_child(brief)
+	vb.add_child(HSeparator.new())
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 18)
+	vb.add_child(cols)
+	# 左栏：我方参战编制与特种兵牌预览
+	var left: VBoxContainer = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 6)
+	cols.add_child(left)
+	var lh: Label = Label.new()
+	lh.text = "我方出击编制（圆点步数与特种兵牌）"
+	lh.add_theme_font_size_override("font_size", 15)
+	lh.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	left.add_child(lh)
+	var rf: FileAccess = FileAccess.open("res://data/roster_default.json", FileAccess.READ)
+	var roster: Variant = JSON.parse_string(rf.get_as_text()) if rf != null else []
+	if rf != null:
+		rf.close()
+	if roster is Array:
+		for r: Variant in roster as Array:
+			if r is Dictionary:
+				var rd: Dictionary = r
+				var row: HBoxContainer = HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var nl: Label = Label.new()
+				nl.text = str(rd.get("name", ""))
+				nl.custom_minimum_size = Vector2(120, 0)
+				row.add_child(nl)
+				var pb: PipBadgeBar = PipBadgeBar.new()
+				var s_arr: Array = []
+				for sk: Variant in rd.get("steps", []):
+					s_arr.append({"kind": StringName(str(sk)), "state": &"active"})
+				pb.set_steps(s_arr, &"player", 16.0)
+				row.add_child(pb)
+				left.add_child(row)
+	var legend: Label = Label.new()
+	legend.text = "图例：●步兵  [M]机枪压制  [E]工兵破路/爆破  [⚔]大刀白刃  [●]迫击炮曲射"
+	legend.add_theme_font_size_override("font_size", 12)
+	legend.add_theme_color_override("font_color", ViewSettings.COL_DIM)
+	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(legend)
+	# 右栏：作战目标与敌情
+	var right: VBoxContainer = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	cols.add_child(right)
+	var rh: Label = Label.new()
+	rh.text = "作战目标与敌情评估"
+	rh.add_theme_font_size_override("font_size", 15)
+	rh.add_theme_color_override("font_color", ViewSettings.COL_GOLD)
+	right.add_child(rh)
+	for o: Variant in _level_data.get("objectives", []):
+		if o is Dictionary:
+			var od: Dictionary = o
+			var ol: Label = Label.new()
+			var tag_s: String = "【主】" if str(od.get("kind", "")) == "primary" else "【次】"
+			ol.text = "%s %s" % [tag_s, str(od.get("label", ""))]
+			ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ol.add_theme_font_size_override("font_size", 13)
+			right.add_child(ol)
+	var intel_lb: Label = Label.new()
+	intel_lb.text = "敌情：运输车队（炮车/粮车/边三轮）+ 3 支护卫分队 + 东段高地砖石炮楼；东端摩托化增援随时赶到。"
+	intel_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intel_lb.add_theme_font_size_override("font_size", 13)
+	intel_lb.add_theme_color_override("font_color", Color(1.0, 0.72, 0.55))
+	right.add_child(intel_lb)
+	# 底部：种子与出击按钮
+	var bot: HBoxContainer = HBoxContainer.new()
+	bot.add_theme_constant_override("separation", 12)
+	var sl: Label = Label.new()
+	sl.text = "战役随机种子："
+	bot.add_child(sl)
+	_seed_edit = LineEdit.new()
+	_seed_edit.text = str(ViewSettings.pending_seed)
+	_seed_edit.custom_minimum_size = Vector2(130, 0)
+	bot.add_child(_seed_edit)
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bot.add_child(spacer)
+	var b_back: Button = Button.new()
+	b_back.text = "返回"
+	b_back.custom_minimum_size = Vector2(100, 42)
+	b_back.pressed.connect(func() -> void: _briefing_modal.visible = false)
+	bot.add_child(b_back)
+	var b_go: Button = Button.new()
+	b_go.text = "率部出击 · 进入战前部署"
+	b_go.custom_minimum_size = Vector2(230, 42)
+	b_go.add_theme_font_size_override("font_size", 17)
+	b_go.pressed.connect(func() -> void:
+		Sfx.play(&"ui_click")
+		var sv: int = int(_seed_edit.text)
+		ViewSettings.pending_seed = sv if sv != 0 else 193909
+		ViewSettings.start_in_deployment = true
+		get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	)
+	bot.add_child(b_go)
+	vb.add_child(bot)

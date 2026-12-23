@@ -1,6 +1,7 @@
 extends Node
-## M1.5 截图工具（非 headless 运行，1600×900）：
-##   Godot --path . res://tools/screenshot.tscn -- --out <path> [--scene title|battle] [--mode select|threat|path|preview|drag|settlement|settings] [--seed 193909]
+## M2.5 截图工具（1600×900）：
+##   --scene intro|title|briefing|battle
+##   --mode deploy|select|closeup|preview|straggler|settlement
 
 var out_path: String = "screenshot.png"
 var scene_kind: String = "battle"
@@ -12,16 +13,31 @@ func _ready() -> void:
 	_parse_args()
 	DisplayServer.window_set_size(Vector2i(1600, 900))
 	ViewSettings.anim_speed = 4.0
-	if scene_kind == "title":
-		var ts: PackedScene = load("res://scenes/title.tscn")
-		add_child(ts.instantiate())
-		await _wait_frames(12)
+	ViewSettings.pending_seed = seed_val
+	if scene_kind == "intro":
+		var isc: PackedScene = load("res://scenes/intro.tscn")
+		var ic: IntroController = isc.instantiate()
+		add_child(ic)
+		await _wait_frames(4)
+		ic.show_slide_instant(2)
+		await _wait_frames(6)
 		_save_shot()
 		get_tree().quit()
 		return
+	if scene_kind == "title" or scene_kind == "briefing":
+		var ts: PackedScene = load("res://scenes/title.tscn")
+		var tc: TitleController = ts.instantiate()
+		add_child(tc)
+		await _wait_frames(10)
+		if scene_kind == "briefing":
+			tc.open_briefing()
+			await _wait_frames(6)
+		_save_shot()
+		get_tree().quit()
+		return
+	ViewSettings.start_in_deployment = (mode == "deploy")
 	var bs: PackedScene = load("res://scenes/battle.tscn")
 	var bc: BattleController = bs.instantiate()
-	bc.seed_value = seed_val
 	add_child(bc)
 	await _wait_frames(10)
 	await _apply_mode(bc)
@@ -58,40 +74,25 @@ func _apply_mode(bc: BattleController) -> void:
 	var state: BattleState = bc.sim.get_state()
 	var pids: Array[StringName] = bc.sim.get_unit_ids(&"player")
 	match mode:
+		"deploy":
+			if not pids.is_empty():
+				bc.select_unit(pids[0])
 		"select":
 			if not pids.is_empty():
 				bc.select_unit(pids[0])
-		"threat":
-			bc.hud.btn_threat.button_pressed = true
-			bc._on_threat_toggled(true)
-			var eids: Array[StringName] = bc.sim.get_unit_ids(&"enemy")
-			if not eids.is_empty():
-				bc.inspected_enemy = &"blockhouse" if eids.has(&"blockhouse") else eids[0]
-				bc._refresh_highlights()
-		"path":
+		"closeup":
 			if not pids.is_empty():
 				bc.select_unit(pids[0])
-				var best_h: Vector2i = Vector2i(-999, -999)
-				var best_c: float = 0.0
-				for h: Variant in bc.reachable.keys():
-					var c: float = float(bc.reachable[h])
-					if c >= 2.0 and c <= 4.5 and c > best_c:
-						best_c = c
-						best_h = h
-				if best_h != Vector2i(-999, -999):
-					var path: Array[Vector2i] = bc.sim.get_move_path(pids[0], best_h)
-					bc.board.show_path(path)
-					bc.board.set_hover(best_h, true)
-					var screen_p: Vector2 = bc.cam_rig.camera.unproject_position(bc.board.hex_top(best_h))
-					bc.hud.show_hover_bubble(screen_p, bc._build_move_hover_bubble(best_h))
+				var p0: Piece = bc.unit_pieces[pids[0]]
+				bc.cam_rig.set_view(p0.position + Vector3(-1.2, 0.0, 0.5), -0.22, 30.0, 7.2, true)
 		"preview":
 			if not _try_open_any_preview(bc):
 				bc.sim.end_player_phase()
 				bc._sync_all_pieces()
 				bc._refresh_hud()
 				_try_open_any_preview(bc)
-		"drag":
-			_play_mid_battle(bc)
+		"straggler":
+			_play_until_straggler(bc)
 		"settlement":
 			_play_to_end(bc)
 			var rep: BattleSettlementReport = bc.sim.build_settlement_report()
@@ -102,31 +103,6 @@ func _apply_mode(bc: BattleController) -> void:
 			for uid: StringName in state.units.keys():
 				unames[String(uid)] = (state.units[uid] as UnitState).name
 			bc.hud.settlement.show_report(rep, labels, "user://reports/preview.json", unames)
-		"settings":
-			bc.hud.settings_modal.visible = true
-		"closeup":
-			# 近景特写：展示我方与敌方 Tripo 微缩模型底座贴地与朝向
-			if not pids.is_empty():
-				bc.select_unit(pids[0])
-				var p0: Piece = bc.unit_pieces[pids[0]]
-				bc.cam_rig.set_view(p0.position + Vector3(-1.4, 0.0, 0.6), -0.25, 32.0, 7.6, true)
-		"closeup_blockhouse":
-			if bc.unit_pieces.has(&"blockhouse"):
-				var bh: Piece = bc.unit_pieces[&"blockhouse"]
-				bc.cam_rig.set_view(bh.position + Vector3(-0.6, 0.2, 0.0), 0.35, 34.0, 7.8, true)
-		"action":
-			# 过程动画定格帧：白刃弧形刀光 + 冲锋号金色冲击波 + 警戒波纹
-			if not pids.is_empty():
-				var p1: Piece = bc.unit_pieces[pids[0]]
-				var eids2: Array[StringName] = bc.sim.get_unit_ids(&"enemy")
-				if not eids2.is_empty():
-					var ep: Piece = bc.unit_pieces[eids2[0]]
-					bc.cam_rig.set_view((p1.position + ep.position) * 0.5, 0.0, 38.0, 11.5, true)
-					bc.fx.slash_arc(ep.position, ep.position - p1.position)
-					bc.fx.bugle(ep.position, [])
-					bc.fx.overwatch_sweep_wave(p1.position)
-					bc.board.show_lock_reticle(ep.hex)
-					await _wait_frames(4)
 
 
 func _try_open_any_preview(bc: BattleController) -> bool:
@@ -143,7 +119,7 @@ func _try_open_any_preview(bc: BattleController) -> bool:
 	return false
 
 
-func _play_mid_battle(bc: BattleController) -> void:
+func _play_until_straggler(bc: BattleController) -> void:
 	var bot: Script = load("res://core_sim/ai/player_bot.gd") if ResourceLoader.exists("res://core_sim/ai/player_bot.gd") else null
 	var st: BattleState = bc.sim.get_state()
 	for _r: int in 6:
@@ -151,20 +127,17 @@ func _play_mid_battle(bc: BattleController) -> void:
 			break
 		if bot != null and bot.has_method(&"play_phase"):
 			bot.call(&"play_phase", bc.sim, &"careful")
-		for u: UnitState in st.active_units(&"player"):
-			if u.is_dragging() or u.overwatch or u.entrenched:
-				bc._sync_all_pieces()
-				for h: Vector2i in st.terrain.keys():
-					bc.board.set_terrain(h, str(st.terrain[h]))
-				bc.board.set_extraction_open(st.extraction_open)
-				bc.select_unit(u.id)
-				return
+		if not st.stragglers.is_empty() or st.pows_captured > 0:
+			break
 		bc.sim.end_player_phase()
+		if not st.stragglers.is_empty():
+			break
 	bc._sync_all_pieces()
-	for h2: Vector2i in st.terrain.keys():
-		bc.board.set_terrain(h2, str(st.terrain[h2]))
+	for h: Vector2i in st.terrain.keys():
+		bc.board.set_terrain(h, str(st.terrain[h]))
 	bc._refresh_highlights()
 	bc._refresh_hud()
+	_try_open_any_preview(bc)
 
 
 func _play_to_end(bc: BattleController) -> void:

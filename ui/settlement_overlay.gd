@@ -137,7 +137,9 @@ func show_report(report: BattleSettlementReport, objective_labels: Dictionary, s
 		_:
 			_title.text = "伏击受挫 · 部队蒙损"
 			_title.add_theme_color_override("font_color", ViewSettings.COL_RED)
-	_sub.text = "用时 %d 回合  |  警戒峰值 %d  |  种子 %d" % [report.rounds_used, report.alert_peak, report.seed_value]
+	_sub.text = "用时 %d 回合  |  警戒峰值 %d  |  俘虏 %d  |  收拢失散 %d  |  种子 %d" % [
+		report.rounds_used, report.alert_peak, report.pows_captured, report.stragglers_rallied, report.seed_value
+	]
 	for c: Node in _units_box.get_children():
 		c.queue_free()
 	var st_cn: Dictionary = {"extracted": "已安全撤出", "destroyed": "建制覆灭", "encircled": "被合围覆灭", "active": "仍在战场"}
@@ -224,12 +226,18 @@ func _format_event(ev: Variant) -> String:
 		"attack_resolved":
 			var att: String = str(_unit_names.get(str(d.get("attacker", "")), str(d.get("attacker", ""))))
 			var tgt: String = str(_unit_names.get(str(d.get("target", "")), str(d.get("target", ""))))
-			var dmg: int = int(d.get("damage", 0))
-			var supp: int = int(d.get("suppression", 0))
+			var sk: int = int(d.get("steps_killed", 0))
+			var ss: int = int(d.get("steps_suppressed", 0))
 			var tag: String = "【冲锋号震慑】" if bool(d.get("bugle_shock", false)) else ""
 			if bool(d.get("overwatch_triggered", false)):
 				tag = "【警戒拦截】" + tag
-			return "%s 攻击 %s%s：伤%d 压+%d" % [att, tgt, tag, dmg, supp]
+			return "%s 攻击 %s%s：消灭%d步 压制%d步" % [att, tgt, tag, sk, ss]
+		"pow_captured":
+			var up: String = str(d.get("unit", ""))
+			return "[color=#f2bf52]【生擒俘虏】%s 俘敌审获情报[/color]" % str(_unit_names.get(up, up))
+		"straggler_rallied":
+			var ur2: String = str(d.get("unit", ""))
+			return "[color=#80d070]【收拢归建】%s 收拢我方失散兵[/color]" % str(_unit_names.get(ur2, ur2))
 		"unit_retreated":
 			var ur: String = str(d.get("unit", ""))
 			return "%s 被击退后撤" % str(_unit_names.get(ur, ur))
