@@ -497,6 +497,13 @@ func toggle_log_drawer() -> void:
 		btn_log.button_pressed = not btn_log.button_pressed
 
 
+func set_alert(val: int) -> void:
+	if alert_lb == null:
+		return
+	alert_lb.text = "警戒 %d/6" % val
+	alert_lb.add_theme_color_override("font_color", UiTheme.ALERT_RED if val >= 5 else (UiTheme.BRONZE_GOLD if val >= 3 else ViewSettings.COL_GREEN))
+
+
 func refresh_state(state: BattleState, selected_id: StringName, busy: bool, _can_undo: bool = false) -> void:
 	var is_deploy: bool = (state.phase == &"deployment")
 	var turns_left: int = maxi(0, state.turn_limit - state.current_round + 1)

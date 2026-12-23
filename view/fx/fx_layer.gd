@@ -6,20 +6,20 @@ var speed: float = 1.0
 
 
 func _later(sec: float) -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().create_timer(sec / maxf(speed, 0.1)).timeout
 
 
 func muzzle_burst(from: Vector3, to: Vector3, shots: int, color: Color = Color(1.0, 0.75, 0.35)) -> void:
-	var last_tw: Tween = null
 	for i: int in shots:
 		var jitter: Vector3 = Vector3(randf_range(-0.14, 0.14), 0, randf_range(-0.14, 0.14))
 		_flash(from + Vector3(0, 0.28, 0) + jitter * 0.4, color, 0.12)
-		last_tw = _tracer(from + Vector3(0, 0.28, 0) + jitter * 0.4, to + Vector3(0, 0.22, 0) + jitter, color)
+		_tracer(from + Vector3(0, 0.28, 0) + jitter * 0.4, to + Vector3(0, 0.22, 0) + jitter, color)
 		if i % 2 == 0:
 			Sfx.play(&"rifle" if shots < 6 else &"mg")
 		await _later(0.06 if shots >= 6 else 0.11)
-	if last_tw != null and last_tw.is_running():
-		await last_tw.finished
+	await _later(0.14)
 
 
 func _flash(p: Vector3, color: Color, life: float) -> void:
@@ -266,7 +266,8 @@ func projectile_arc(from: Vector3, to: Vector3, arc_height: float = 1.6) -> void
 		shell.position = pos
 	, 0.0, 1.0, dur)
 	await tw.finished
-	shell.queue_free()
+	if is_instance_valid(shell):
+		shell.queue_free()
 	explosion(to, false)
 
 

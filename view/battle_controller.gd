@@ -1017,13 +1017,13 @@ func _play_events(events: Array[Dictionary]) -> void:
 
 
 func _wait(sec: float) -> void:
-	if _skip_requested:
+	if _skip_requested or not is_inside_tree():
 		return
 	await get_tree().create_timer(sec / maxf(ViewSettings.anim_speed, 0.1)).timeout
 
 
 func _hitstop(ms: int) -> void:
-	if _skip_requested:
+	if _skip_requested or not is_inside_tree():
 		return
 	await get_tree().create_timer(float(ms) / 1000.0).timeout
 
@@ -1232,7 +1232,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				(unit_pieces[uid10] as Piece).visible = false
 			hud.push_log("[color=#ff4433]【警报】敌车队 %s 从东端逃脱！[/color]" % _unit_name(uid10))
 		"alert_changed":
-			hud.alert_clock.set_alert(int(ev.get("alert", state.alert)))
+			hud.set_alert(int(ev.get("alert", state.alert)))
 		"convoy_alerted":
 			Sfx.play(&"alert")
 			hud.push_log("[color=#ffaa44]【警戒】日军车队已惊动，停车就地应战！[/color]")
@@ -1278,6 +1278,8 @@ func _anim_move(uid: StringName, path: Array) -> void:
 	if not unit_pieces.has(uid) or path.size() < 2:
 		return
 	var p: Piece = unit_pieces[uid]
+	if not is_instance_valid(p):
+		return
 	var u: UnitState = sim.get_state().get_unit(uid)
 	var is_vehicle: bool = p.kind in ["truck", "motorcycle"]
 	var dragged_piece: Piece = null
@@ -1339,6 +1341,8 @@ func _anim_retreat(uid: StringName, to_h: Vector2i) -> void:
 	if not unit_pieces.has(uid):
 		return
 	var p: Piece = unit_pieces[uid]
+	if not is_instance_valid(p):
+		return
 	var target: Vector3 = board.hex_top(to_h)
 	fx.popup(p.position + Vector3(0, 0.95, 0), "击退！", Color(1.0, 0.72, 0.25), 52, 1.0)
 	if not _skip_requested:
