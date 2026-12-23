@@ -13,6 +13,9 @@ var alert_peak: int = 0
 var events: Array = []                  # 精简战斗日志（JSON 安全）
 var seed_value: int = 0
 var level_id: String = ""
+var pows_captured: int = 0
+var stragglers_rallied: int = 0
+var intel_reveals: Array[Dictionary] = []
 
 
 func to_dict() -> Dictionary:
@@ -21,6 +24,8 @@ func to_dict() -> Dictionary:
 		"assets_extracted": assets_extracted.duplicate(true), "loot": loot.duplicate(true),
 		"objectives": objectives.duplicate(true), "alert_peak": alert_peak,
 		"events": events.duplicate(true), "seed": str(seed_value), "level_id": level_id,
+		"pows_captured": pows_captured, "stragglers_rallied": stragglers_rallied,
+		"intel_reveals": intel_reveals.duplicate(true),
 	}
 
 
@@ -45,6 +50,13 @@ static func from_dict(d: Dictionary) -> BattleSettlementReport:
 	r.events = _arr(d.get("events", []))
 	r.seed_value = int(str(d.get("seed", "0")))
 	r.level_id = str(d.get("level_id", ""))
+	r.pows_captured = int(d.get("pows_captured", 0))
+	r.stragglers_rallied = int(d.get("stragglers_rallied", 0))
+	var ir: Variant = d.get("intel_reveals", [])
+	if ir is Array:
+		for item: Variant in ir:
+			if item is Dictionary:
+				r.intel_reveals.append((item as Dictionary).duplicate(true))
 	return r
 
 

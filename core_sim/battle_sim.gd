@@ -33,17 +33,17 @@ var enemy_ai_override: Callable = Callable()
 # 构造
 # =====================================================================
 
-static func create(level: Dictionary, ctx: BaseSupportContext, rng_seed: int) -> BattleSim:
+static func create(level: Dictionary, ctx: BaseSupportContext, rng_seed: int, start_in_deployment: bool = true) -> BattleSim:
 	var sim: BattleSim = BattleSim.new()
 	sim._seed = rng_seed
 	sim._rng = SimRng.new(rng_seed)
 	var lv: Dictionary = LevelLoader.with_data(level)
 	var c: BaseSupportContext = ctx if ctx != null else BaseSupportContext.make_default(sim._rng)
-	sim._setup(lv, c)
+	sim._setup(lv, c, start_in_deployment)
 	return sim
 
 
-func _setup(lv: Dictionary, ctx: BaseSupportContext) -> void:
+func _setup(lv: Dictionary, ctx: BaseSupportContext, _start_in_deployment: bool = false) -> void:
 	var st: BattleState = _state
 	st.level_id = str(lv.get("id", ""))
 	st.level_name = str(lv.get("name", ""))

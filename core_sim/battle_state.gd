@@ -43,6 +43,12 @@ var result: StringName = &""          # &"victory" / &"partial" / &"defeat"
 var assets_extracted: Array[Dictionary] = []  # [{asset, kind, name, by}]
 var loot_collected: Array[String] = []        # 已撤出的轻型战利品 + 掉落装备
 
+## M2.5 溃军与俘虏情报系统
+var stragglers: Dictionary = {}               # StringName -> {id, faction, hex:Vector2i, steps:int, source_unit:StringName}
+var pows_captured: int = 0
+var stragglers_rallied: int = 0
+var intel_reveals: Array[Dictionary] = []     # [{source, round, kind, target_units, hexes, summary}]
+
 
 # ---------------- 地图查询 ----------------
 
@@ -195,3 +201,19 @@ func next_reinforcement_round() -> int:
 	if bool(reinforcement.get("arrived", false)):
 		return -1
 	return int(reinforcement.get("arrive_round", -1))
+
+
+func stragglers_at(hex: Vector2i) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for sid: StringName in stragglers.keys():
+		if stragglers[sid].get("hex") == hex:
+			out.append(sid)
+	return out
+
+
+func stragglers_near(hex: Vector2i, max_dist: int = 1) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for sid: StringName in stragglers.keys():
+		if HexUtil.distance(stragglers[sid].get("hex", Vector2i.ZERO), hex) <= max_dist:
+			out.append(sid)
+	return out
