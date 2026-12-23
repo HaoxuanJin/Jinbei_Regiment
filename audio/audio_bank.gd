@@ -21,6 +21,7 @@ const IDS: Array[StringName] = [
 	&"ui_click", &"ui_select",
 	&"overwatch_set", &"shatter", &"dig",
 	&"intro_wind", &"telegraph", &"pow_capture", &"deploy_start",
+	&"ui_mech_click", &"ui_bolt_rack", &"ui_stamp_confirm",
 ]
 
 ## 各音效基础音量（dB）
@@ -33,12 +34,14 @@ const BASE_DB: Dictionary = {
 	&"ui_click": -12.0, &"ui_select": -10.0,
 	&"overwatch_set": -5.0, &"shatter": -2.0, &"dig": -5.0,
 	&"intro_wind": -7.0, &"telegraph": -8.0, &"pow_capture": -5.0, &"deploy_start": -5.0,
+	&"ui_mech_click": -8.0, &"ui_bolt_rack": -6.0, &"ui_stamp_confirm": -5.0,
 }
 
 ## 枪声类每次播放随机微调音高，避免机械重复
 const PITCH_JITTER: Dictionary = {
 	&"rifle": 0.06, &"mg_burst": 0.04, &"grenade": 0.05, &"explosion": 0.04,
 	&"piece_place": 0.08, &"dice_land": 0.05, &"overwatch_set": 0.05, &"dig": 0.06,
+	&"ui_mech_click": 0.04, &"ui_bolt_rack": 0.03, &"ui_stamp_confirm": 0.03,
 }
 
 const POOL_SIZE: int = 12
@@ -242,6 +245,9 @@ static func synth(id: StringName) -> PackedFloat32Array:
 		&"telegraph": return SfxSynth.telegraph()
 		&"pow_capture": return SfxSynth.pow_capture()
 		&"deploy_start": return SfxSynth.deploy_start()
+		&"ui_mech_click": return SfxSynth.ui_mech_click()
+		&"ui_bolt_rack": return SfxSynth.ui_bolt_rack()
+		&"ui_stamp_confirm": return SfxSynth.ui_stamp_confirm()
 	return PackedFloat32Array()
 
 

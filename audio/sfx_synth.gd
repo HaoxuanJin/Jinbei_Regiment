@@ -612,3 +612,53 @@ static func deploy_start() -> PackedFloat32Array:
 	add_echo(b, 0.12, 0.22)
 	fade_edges(b, 0.002)
 	return normalize(b, 0.65)
+
+
+## —— M2.6 新增：清脆差异化军用 UI 音效 ——
+
+static func ui_mech_click() -> PackedFloat32Array:
+	# 军用金属微动开关咔嗒声（触发瞬态 + 14ms 弹簧回弹微响）
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2601
+	var b: PackedFloat32Array = _buf(0.068)
+	_metal_clack(b, 0, rng, 1.0, 1.38)
+	_metal_clack(b, _len(0.014), rng, 0.55, 1.82)
+	fade_edges(b, 0.0015)
+	return normalize(b, 0.58)
+
+
+static func ui_bolt_rack() -> PackedFloat32Array:
+	# 步枪拉栓上膛声（解锁咔哒 + 金属滑轨摩擦 + 推栓落锁铿锵）
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2602
+	var b: PackedFloat32Array = _buf(0.36)
+	_metal_clack(b, 0, rng, 0.85, 1.15)
+	# 金属拉栓滑轨摩擦（高通金属噪声）
+	var st: int = _len(0.035)
+	var n: int = mini(b.size() - st, _len(0.11))
+	var prev_x: float = 0.0
+	for i: int in range(n):
+		var u: float = float(i) / float(maxi(n, 1))
+		var x: float = rng.randf() * 2.0 - 1.0
+		var hp: float = x - prev_x
+		prev_x = x
+		var f: float = lerpf(2600.0, 4100.0, u)
+		var rasp: float = (hp * 0.45 + sin(TAU_F * f * float(i) / RATE) * 0.25) * sin(PI * u)
+		b[st + i] += rasp * 0.55
+	_metal_clack(b, _len(0.145), rng, 1.0, 1.32)
+	_metal_clack(b, _len(0.225), rng, 0.9, 0.92)
+	_thunk(b, _len(0.23), 165.0, 0.42, rng)
+	fade_edges(b, 0.002)
+	return normalize(b, 0.72)
+
+
+static func ui_stamp_confirm() -> PackedFloat32Array:
+	# 厚重军用公章盖印/铜质拨动开关声（低沉木柄撞击 + 纸面压印脆响 + 微弱铜扣锁定）
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2603
+	var b: PackedFloat32Array = _buf(0.28)
+	_thunk(b, 0, 128.0, 1.0, rng)
+	_knock(b, _len(0.006), rng, 0.85, 0.72)
+	_metal_clack(b, _len(0.022), rng, 0.45, 0.82)
+	fade_edges(b, 0.002)
+	return normalize(b, 0.76)
