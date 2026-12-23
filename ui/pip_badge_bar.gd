@@ -52,15 +52,39 @@ func _draw() -> void:
 		var kind: StringName = StringName(str(s.get("kind", "inf")))
 		var active: bool = StringName(str(s.get("state", "active"))) == &"active"
 		if kind == &"inf":
-			# 普通步兵圆点：一律去除白色高光点与刺眼亮边框，保持干净利落
-			var r: float = pip_size * 0.43
+			# 普通步兵圆点：与特种方牌统一的金属语言（明晰外圈描边 + 金属上下明暗质感 + 详情卡金属斜切高光弧）
+			var r: float = pip_size * 0.44
 			var c: Vector2 = Vector2(x + pip_size * 0.5, cy)
-			draw_circle(c + Vector2(0, 0.8), r + 0.4, Color(0.02, 0.02, 0.02, 0.52))
+			var ring_w: float = 1.8 if use_detail else 1.3
+			draw_circle(c + Vector2(0, 0.9), r + 0.5, Color(0.02, 0.02, 0.02, 0.60))
 			if active:
-				draw_circle(c, r, base_active)
+				# 底层深沉金属底色
+				var base_col: Color = base_active.darkened(0.20 if use_detail else 0.26)
+				var top_col: Color = base_active.lightened(0.18 if use_detail else 0.08)
+				draw_circle(c, r, base_col)
+				# 上半拉丝金属亮面（柔和上下明暗渐变质感，无扁平塑料感）
+				var inner_r: float = maxf(1.2, r - ring_w * 0.65)
+				var pts: PackedVector2Array = PackedVector2Array()
+				var segs: int = 14
+				for si: int in segs + 1:
+					var ang: float = lerpf(PI, TAU, float(si) / float(segs))
+					pts.append(c + Vector2(cos(ang), sin(ang)) * inner_r)
+				draw_colored_polygon(pts, top_col)
+				# 明晰暗金属外圈描边 + 上/左斜切高光弧 + 下/右暗影弧
+				draw_arc(c, r - ring_w * 0.35, 0.0, TAU, 24, base_active.darkened(0.48), ring_w, true)
+				var hi_a: float = 0.62 if use_detail else 0.26
+				var sh_a: float = 0.58 if use_detail else 0.36
+				draw_arc(c, r - ring_w * 0.55, PI * 1.06, PI * 1.94, 16, Color(0.96, 0.98, 1.0, hi_a), 1.15 if use_detail else 0.9, true)
+				draw_arc(c, r - ring_w * 0.55, PI * 0.08, PI * 0.92, 16, Color(0.02, 0.03, 0.04, sh_a), 1.15 if use_detail else 0.9, true)
+				if use_detail:
+					# 底部放大单位卡/VS 预览卡：顶部柔和金属反光内弧
+					draw_arc(c, r * 0.62, PI * 1.18, PI * 1.82, 12, Color(1.0, 1.0, 0.98, 0.26), 1.1, true)
 			else:
-				draw_circle(c, r, Color(0.09, 0.09, 0.09, 0.86))
-				draw_arc(c, r - 0.5, 0.0, TAU, 16, base_active.darkened(0.22), maxf(1.2, pip_size * 0.14), true)
+				# 压制空心圆点：暗铁凹陷底 + 清晰金属外圈线
+				draw_circle(c, r, Color(0.08, 0.09, 0.10, 0.90))
+				draw_arc(c, r - ring_w * 0.4, 0.0, TAU, 22, base_active.darkened(0.18), ring_w, true)
+				if use_detail:
+					draw_arc(c, r - ring_w * 0.6, PI * 1.12, PI * 1.88, 12, Color(0.92, 0.95, 1.0, 0.22), 0.9, true)
 		else:
 			# 金属斜切微圆角方形特种兵牌
 			var rect: Rect2 = Rect2(x, cy - pip_size * 0.5, pip_size, pip_size)
