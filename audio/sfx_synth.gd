@@ -445,3 +445,85 @@ static func reinforcement_warning() -> PackedFloat32Array:
 	add_echo(b, 0.2, 0.25)
 	fade_edges(b, 0.01)
 	return normalize(b, 0.65)
+
+
+## —— M1.5 新增：架枪上膛 / 围歼崩裂 / 掘壕破路 ——
+
+## 金属拉枪栓/卡笋声（短高频瞬态 + 金属共振）
+static func _metal_clack(b: PackedFloat32Array, start: int, rng: RandomNumberGenerator, amp: float, pitch: float) -> void:
+	var n: int = mini(b.size() - start, _len(0.065))
+	var freqs: Array[float] = [1950.0 * pitch, 3420.0 * pitch, 5180.0 * pitch, 6900.0 * pitch]
+	var prev_x: float = 0.0
+	for i: int in range(n):
+		var t: float = float(i) / RATE
+		var x: float = rng.randf() * 2.0 - 1.0
+		var click: float = (x - prev_x) * exp(-t / 0.0022) * 0.9
+		prev_x = x
+		var ring: float = 0.0
+		for k: int in range(freqs.size()):
+			ring += sin(TAU_F * freqs[k] * t) * exp(-t / (0.014 / (1.0 + 0.45 * k))) * (0.55 / (1.0 + 0.5 * k))
+		b[start + i] += (click + ring) * amp
+
+
+static func overwatch_set() -> PackedFloat32Array:
+	# 步枪拉栓上膛 + 枪托落位
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1801
+	var b: PackedFloat32Array = _buf(0.45)
+	_metal_clack(b, 0, rng, 0.85, 0.95)
+	_metal_clack(b, _len(0.095), rng, 1.0, 1.18)
+	_metal_clack(b, _len(0.21), rng, 0.75, 0.88)
+	_thunk(b, _len(0.23), 135.0, 0.45, rng)
+	fade_edges(b, 0.002)
+	return normalize(b, 0.72)
+
+
+static func shatter() -> PackedFloat32Array:
+	# 围歼崩裂：沉重撞击 + 碎裂噼啪 + 短促下行铜管断奏
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1802
+	var b: PackedFloat32Array = _buf(1.1)
+	var lp: float = 0.0
+	var a: float = _lp_coef(650.0)
+	var phase: float = 0.0
+	for i: int in range(b.size()):
+		var t: float = float(i) / RATE
+		var x: float = rng.randf() * 2.0 - 1.0
+		lp += a * (x - lp)
+		var impact: float = lp * exp(-t / 0.24) * 3.0
+		var f: float = lerpf(160.0, 48.0, minf(t / 0.45, 1.0))
+		phase += TAU_F * f / RATE
+		var sub: float = sin(phase) * exp(-t / 0.22) * 0.9
+		b[i] += impact + sub
+	for k: int in range(14):
+		var st: int = _len(0.03 + float(k) * 0.032 + rng.randf_range(0.0, 0.015))
+		_metal_clack(b, st, rng, rng.randf_range(0.35, 0.85) * exp(-float(k) * 0.12), rng.randf_range(0.7, 1.6))
+	add_echo(b, 0.14, 0.22)
+	fade_edges(b, 0.003)
+	return normalize(b, 0.85)
+
+
+static func dig() -> PackedFloat32Array:
+	# 铁锹/镐头掘壕破路：两下扎土刨石 + 沙土摩擦
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1803
+	var b: PackedFloat32Array = _buf(0.78)
+	for hit: int in range(2):
+		var st: int = _len(0.34 * hit)
+		_thunk(b, st, 115.0 - 12.0 * hit, 0.9, rng)
+		_metal_clack(b, st + _len(0.015), rng, 0.45, 0.72 + 0.08 * hit)
+		# 铲起沙土的带通沙沙声
+		var scrape_st: int = st + _len(0.04)
+		var n: int = mini(b.size() - scrape_st, _len(0.22))
+		var lp: float = 0.0
+		var prev_lp: float = 0.0
+		var a: float = _lp_coef(2200.0)
+		for i: int in range(n):
+			var u: float = float(i) / float(maxi(n, 1))
+			var x: float = rng.randf() * 2.0 - 1.0
+			lp += a * (x - lp)
+			var bp: float = lp - prev_lp * 0.6
+			prev_lp = lp
+			b[scrape_st + i] += bp * sin(PI * u) * 0.75
+	fade_edges(b, 0.003)
+	return normalize(b, 0.7)

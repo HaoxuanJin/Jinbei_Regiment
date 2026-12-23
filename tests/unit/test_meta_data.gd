@@ -75,3 +75,49 @@ func test_level_l01_geometry_and_refs() -> void:
 	assert_true(roster is Array and (roster as Array).size() == 4, "默认编制应为 4 个单位")
 	for u_v: Variant in roster as Array:
 		assert_has(units, str((u_v as Dictionary).get("template", "")), "默认编制模板存在")
+
+
+func test_m1_5_data_contracts() -> void:
+	var terrain: Dictionary = _load_dict("res://data/terrain.json")
+	var units: Dictionary = _load_dict("res://data/units.json")
+	var orders_doc: Dictionary = _load_dict("res://data/orders.json")
+	var lvl: Dictionary = _load_dict("res://data/levels/l01_convoy_ambush.json")
+
+	# M1.5 新增动态地形与穿插/破路规则
+	for code: String in ["S_BURNT", "V_RUIN", "R_BROKEN"]:
+		assert_has(terrain, code, "缺少 M1.5 地形: " + code)
+	assert_false(bool((terrain["R_BROKEN"] as Dictionary).get("vehicle_passable", true)), "R_BROKEN 车辆不可通行")
+	assert_near(float((terrain["G"] as Dictionary).get("gully_move_cost", 0.0)), 1.0, 1e-4, "沿暗沟 1.0 AP")
+	assert_near(float((terrain["R"] as Dictionary).get("road_move_cost", 0.0)), 0.5, 1e-4, "沿公路 0.5 AP")
+
+	# M1.5 6 AP 统一池与防御系数/朝向
+	for k: Variant in units.keys():
+		var u: Dictionary = units[k] as Dictionary
+		assert_false(u.has("mp"), "M1.5 应移除旧 mp: " + str(k))
+		assert_gt(float(u.get("max_ap", 0.0)), 0.0, "应有 max_ap: " + str(k))
+		assert_gt(float(u.get("def_mult", 0.0)), 0.0, "应有 def_mult: " + str(k))
+		assert_has(u, "has_facing", "应有 has_facing: " + str(k))
+	assert_near(float((units["inf_company"] as Dictionary).get("drag_max_ap", 0.0)), 4.0, 1e-4, "拖拽上限 4 AP")
+	assert_near(float((units["jp_truck_gun"] as Dictionary).get("max_ap", 0.0)), 8.0, 1e-4, "卡车 8 AP")
+
+	# M1.5 纯 UoC2 结算与新指令
+	assert_false(orders_doc.has("bands"), "M1.5 应移除旧 2d6 区间表")
+	assert_has(orders_doc, "uoc2", "应包含 uoc2 结算参数")
+	var orders: Dictionary = orders_doc.get("orders", {}) as Dictionary
+	for oid: String in ["feint", "volley", "mg_suppress", "ambush", "melee", "grenadier", "overwatch", "entrench", "sabotage_road"]:
+		assert_has(orders, oid, "缺少指令: " + oid)
+	assert_near(float((orders["feint"] as Dictionary).get("ap", 0.0)), 2.0, 1e-4, "佯攻 2 AP")
+	assert_near(float((orders["volley"] as Dictionary).get("ap", 0.0)), 3.0, 1e-4, "齐射 3 AP")
+	assert_near(float((orders["overwatch"] as Dictionary).get("ap", 0.0)), 2.0, 1e-4, "警戒 2 AP")
+
+	# 关卡车队与炮楼初始朝向
+	var checked_facing: int = 0
+	for e_v: Variant in lvl.get("enemies", []) as Array:
+		var e: Dictionary = e_v as Dictionary
+		var eid: String = str(e.get("id", ""))
+		if eid in ["convoy_moto", "truck_gun", "truck_supply", "blockhouse"]:
+			assert_has(e, "facing", "敌方单位缺少初始朝向: " + eid)
+			var f: int = int(e.get("facing", -1))
+			assert_true(f >= 0 and f <= 5, "朝向应在 0..5: " + eid)
+			checked_facing += 1
+	assert_eq(checked_facing, 4, "车队 3 车与炮楼均应配置初始朝向")

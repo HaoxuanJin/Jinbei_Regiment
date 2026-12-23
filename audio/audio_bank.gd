@@ -19,6 +19,7 @@ const IDS: Array[StringName] = [
 	&"drag_attach", &"drag_release", &"extract", &"loot_pickup",
 	&"alert", &"reinforcement_warning", &"turn_start",
 	&"ui_click", &"ui_select",
+	&"overwatch_set", &"shatter", &"dig",
 ]
 
 ## 各音效基础音量（dB）
@@ -29,12 +30,13 @@ const BASE_DB: Dictionary = {
 	&"drag_attach": -6.0, &"drag_release": -6.0, &"extract": -6.0, &"loot_pickup": -6.0,
 	&"alert": -6.0, &"reinforcement_warning": -5.0, &"turn_start": -8.0,
 	&"ui_click": -12.0, &"ui_select": -10.0,
+	&"overwatch_set": -5.0, &"shatter": -2.0, &"dig": -5.0,
 }
 
 ## 枪声类每次播放随机微调音高，避免机械重复
 const PITCH_JITTER: Dictionary = {
 	&"rifle": 0.06, &"mg_burst": 0.04, &"grenade": 0.05, &"explosion": 0.04,
-	&"piece_place": 0.08, &"dice_land": 0.05,
+	&"piece_place": 0.08, &"dice_land": 0.05, &"overwatch_set": 0.05, &"dig": 0.06,
 }
 
 const POOL_SIZE: int = 12
@@ -128,7 +130,25 @@ static func event_sound(ev: Dictionary) -> StringName:
 		"unit_destroyed":
 			return &"explosion"
 		"terrain_changed":
+			return &"dig" if str(ev.get("code", "")) == "R_BROKEN" else &"explosion"
+		"overwatch_set":
+			return &"overwatch_set"
+		"overwatch_fired":
+			return &"rifle"
+		"overwatch_broken":
+			return &"ui_click"
+		"unit_shattered":
+			return &"shatter"
+		"unit_retreated":
+			return &"piece_place"
+		"unit_entrenched":
+			return &"dig"
+		"wreck_spawned":
 			return &"explosion"
+		"reinforcement_delayed":
+			return &"loot_pickup"
+		"move_undone":
+			return &"ui_click"
 		"drag_started":
 			return &"drag_attach"
 		"drag_stopped":
@@ -158,8 +178,9 @@ static func event_sound(ev: Dictionary) -> StringName:
 
 ## attack_resolved 之后的追加音效：大成功 → 冲锋号。
 static func attack_followup_sound(ev: Dictionary) -> StringName:
-	if str(ev.get("type", "")) == "attack_resolved" and str(ev.get("band", "")) == "critical":
-		return &"bugle_charge"
+	if str(ev.get("type", "")) == "attack_resolved":
+		if bool(ev.get("bugle_shock", false)) or str(ev.get("band", "")) == "critical":
+			return &"bugle_charge"
 	return &""
 
 
@@ -206,6 +227,9 @@ static func synth(id: StringName) -> PackedFloat32Array:
 		&"turn_start": return SfxSynth.turn_start()
 		&"ui_click": return SfxSynth.ui_click()
 		&"ui_select": return SfxSynth.ui_select()
+		&"overwatch_set": return SfxSynth.overwatch_set()
+		&"shatter": return SfxSynth.shatter()
+		&"dig": return SfxSynth.dig()
 	return PackedFloat32Array()
 
 
