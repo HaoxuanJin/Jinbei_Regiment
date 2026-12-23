@@ -16,6 +16,7 @@ func _chk(cond: bool, msg: String) -> void:
 func _ready() -> void:
 	print("=== View Smoke Test (Headless) ===")
 	_test_hud_push_log_and_alert()
+	_test_m28_layout_and_tooltips()
 	_test_settings_and_templates()
 	_test_battle_controller_replay()
 	if _fails.is_empty():
@@ -24,6 +25,19 @@ func _ready() -> void:
 	else:
 		printerr("=== VIEW SMOKE FAILED (%d) ===" % _fails.size())
 		get_tree().quit(1)
+
+
+func _test_m28_layout_and_tooltips() -> void:
+	_chk(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/title.tscn", "main_scene is title.tscn")
+	var hud: BattleHUD = BattleHUD.new()
+	add_child(hud)
+	_chk(hud.order_bar is HBoxContainer, "M2.8 order_bar is horizontal HBoxContainer at bottom")
+	_chk(hud.unit_tabs is VBoxContainer, "M2.8 unit_tabs is vertical VBoxContainer on right edge")
+	_chk(hud.skill_frame != null, "M2.8 opaque skill_frame wraps bottom skill bar")
+	var sf_sb: StyleBox = hud.skill_frame.get_theme_stylebox("panel")
+	_chk(sf_sb is StyleBoxFlat and (sf_sb as StyleBoxFlat).bg_color.a >= 0.96, "M2.8 skill_frame is opaque steel (alpha >= 0.96)")
+	remove_child(hud)
+	hud.free()
 
 
 func _test_hud_push_log_and_alert() -> void:
@@ -103,12 +117,32 @@ func _test_battle_controller_replay() -> void:
 	bc._build_from_state(sim.get_state())
 	bc._skip_requested = true
 
-	# 1) 掘壕 -> 警戒
+	# 1) 掘壕 -> 警戒 + 正向防御 +N 与全局悬浮介绍窗检查
 	for ev: Dictionary in sim.execute({"type": "entrench", "unit": &"p1"}):
 		bc._play_one_event(ev)
 	for ev: Dictionary in sim.execute({"type": "overwatch", "unit": &"p1"}):
 		bc._play_one_event(ev)
 	_chk(sim.get_state().get_unit(&"p1").entrenched and sim.get_state().get_unit(&"p1").overwatch, "entrench -> overwatch succeeded")
+	bc.select_unit(&"p1")
+	_chk(bc.hud.unit_card._cover_lb.text.contains("防御+") and not bc.hud.unit_card._cover_lb.text.contains("掩护-"), "UnitCard uses positive +N defense wording")
+	bc._on_order_hovered(&"volley", Vector2(400, 700))
+	_chk(bc.hud.hover_panel.visible and bc.hud.hover_lb.text.contains("射程 1 格"), "Order hover tooltip shows range/desc")
+	bc._on_unit_tab_hovered(&"p1", Vector2(1200, 300))
+	_chk(bc.hud.hover_lb.text.contains("防御 +") and bc.hud.hover_lb.text.contains("散兵坑防御+1"), "Friendly unit hover shows +N defense & entrench")
+	var terr_tip: String = bc._build_terrain_hover_bubble(HexUtil.offset_to_axial(Vector2i(2, 2)))
+	_chk(terr_tip.contains("防御 +") and not terr_tip.contains("掩护 -"), "Terrain hover uses positive +N defense")
+	# 兵牌随相机距离缩放
+	bc.cam_rig.set_view(bc.board.board_center(), 0.0, 42.0, 12.0, true)
+	bc.hud.plate_layer.update_plates(bc.cam_rig.camera, sim.get_state(), bc.unit_pieces, bc.board, &"p1")
+	if bc.hud.plate_layer._unit_plates.has(&"p1"):
+		var pl: Control = bc.hud.plate_layer._unit_plates[&"p1"]
+		var sc: float = float(pl.get_meta("last_scale", 1.0))
+		_chk(sc >= 0.85 and sc <= 1.45, "UnitPlateLayer dynamic zoom scale within [0.85, 1.45]")
+	# 双向反击预览卡检查（远程机枪免反击 vs 1 格近战反击）
+	var pv_mg: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
+	bc.hud.preview_panel.show_preview_vs("机枪火力覆盖", sim.get_state().get_unit(&"p1"), sim.get_state().get_unit(&"e1"), pv_mg)
+	_chk(bc.hud.preview_panel._res_lb.text.contains("预计敌损") and bc.hud.preview_panel._counter_lb.text.contains("免反击"), "CombatPreviewPanel shows enemy loss & exempt counter")
+	bc.hud.preview_panel.hide_preview()
 
 	# 2) 重型战利品拖拽 + 轻型战利品不留地面无黄绳
 	var heavy_id: StringName = &""

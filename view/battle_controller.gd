@@ -8,6 +8,9 @@ const ATTACK_ORDERS: Array[StringName] = [&"ambush", &"volley", &"mg_suppress", 
 
 var sim: BattleSim
 var level_data: Dictionary = {}
+var _orders_meta: Dictionary = {}
+var _units_meta: Dictionary = {}
+var _terrain_meta: Dictionary = {}
 var seed_value: int = 193909
 var start_in_deployment: bool = true
 
@@ -47,6 +50,9 @@ func _ready() -> void:
 	_drag_line_mesh.bottom_radius = 0.025
 	_drag_line_mesh.height = 1.0
 	_drag_line_mat = MeshKit.emissive_material(Color(1.0, 0.85, 0.35), 1.5)
+	_orders_meta = _load_json("res://data/orders.json").get("orders", {}) as Dictionary
+	_units_meta = _load_json("res://data/units.json")
+	_terrain_meta = _load_json("res://data/terrain.json")
 	seed_value = ViewSettings.pending_seed
 	start_in_deployment = ViewSettings.start_in_deployment
 	_build_scene_nodes()
@@ -94,8 +100,12 @@ func _build_scene_nodes() -> void:
 	hud.name = "BattleHUD"
 	add_child(hud)
 	hud.order_selected.connect(_on_order_selected)
+	hud.order_hovered.connect(_on_order_hovered)
+	hud.order_unhovered.connect(func() -> void: hud.hide_hover_bubble())
 	hud.preview_order_switched.connect(_on_preview_order_switched)
 	hud.unit_tab_selected.connect(_on_unit_tab_selected)
+	hud.unit_tab_hovered.connect(_on_unit_tab_hovered)
+	hud.unit_tab_unhovered.connect(func() -> void: hud.hide_hover_bubble())
 	hud.end_turn_pressed.connect(_on_end_turn_pressed)
 	hud.start_battle_pressed.connect(_on_start_battle_pressed)
 	hud.deploy_rotate_pressed.connect(_on_deploy_rotate_pressed)
@@ -464,34 +474,47 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		if state.deploy_hexes.has(h):
 			var los_road: int = 0
 			for rh: Vector2i in state.convoy_route:
-				if HexUtil.distance(h, rh) <= 3 and sim.has_los(h, rh):
+				if HexUtil.distance(h, rh) <= 2 and sim.has_los(h, rh):
 					los_road += 1
-			var btxt: String = "[color=#70e070]伏击部署格[/color] — %s（掩护 %d）%s\n可覆盖公路 %d 格射界  |  左键部署/一键换位" % [
-				state.terrain_name(h), state.cover_at(h), " [隐蔽]" if state.is_concealing(h) else "", los_road
+			var def_b: int = absi(state.cover_at(h))
+			var btxt: String = "[color=#70e070]伏击部署格[/color] — %s（防御 +%d）%s\n可覆盖公路 %d 格射界  |  左键部署/一键换位" % [
+				state.terrain_name(h), def_b, " [隐蔽]" if state.is_concealing(h) else "", los_road
 			]
 			hud.show_hover_bubble(mp, btxt)
 			hud.set_tip("左键将选中部队部署至此格（已有友军则一键互换）")
+		else:
+			hud.show_hover_bubble(mp, _build_terrain_hover_bubble(h))
 		return
-	# 1) 悬停敌方单位：高亮该敌人的真实有效射界 + 警戒区；若已选我方且在射程内显示旋转锁定准星环与轻量预判条
+	# 1) 悬停敌方/我方 3D 单位：弹出半透明介绍窗
 	if uid != &"":
-		var eu: UnitState = state.get_unit(uid)
-		if eu != null and eu.faction == &"enemy" and eu.is_active():
+		var u_hov: UnitState = state.get_unit(uid)
+		if u_hov != null and u_hov.faction == &"enemy" and u_hov.is_active():
 			if inspected_enemy != uid:
 				inspected_enemy = uid
 				_refresh_enemy_overlay()
-			var bubble: String = _build_enemy_hover_bubble(eu)
-			if bubble != "":
-				board.show_lock_reticle(eu.hex)
-				hud.show_hover_bubble(mp, bubble)
+			var bubble: String = _build_enemy_hover_bubble(u_hov)
+			var can_atk: bool = (selected_unit != &"" and _pick_default_attack_order(selected_unit, u_hov.id) != &"")
+			if can_atk:
+				board.show_lock_reticle(u_hov.hex)
 				TacticalCursor.apply(&"melee" if active_order == &"melee" else &"attack")
 			else:
 				TacticalCursor.apply(&"default")
-			hud.set_tip("%s（活跃 %d/%d 步）— 左键直接开火预览" % [eu.name, eu.active_steps(), eu.total_steps()])
+			if bubble != "":
+				hud.show_hover_bubble(mp, bubble)
+			hud.set_tip("%s（活跃 %d/%d 步）— %s" % [u_hov.name, u_hov.active_steps(), u_hov.total_steps(), "左键直接开火预览" if can_atk else "移近至射程内可开火"])
+			return
+		elif u_hov != null and u_hov.faction == &"player" and u_hov.is_active():
+			if inspected_enemy != &"":
+				inspected_enemy = &""
+				_refresh_enemy_overlay()
+			TacticalCursor.apply(&"default")
+			hud.show_hover_bubble(mp, _build_friendly_hover_bubble(u_hov))
+			hud.set_tip("%s（活跃 %d/%d 步 · 剩余 %s AP）" % [u_hov.name, u_hov.active_steps(), u_hov.total_steps(), UnitCard.fmt_ap(u_hov.ap)])
 			return
 	if inspected_enemy != &"":
 		inspected_enemy = &""
 		_refresh_enemy_overlay()
-	# 2) 悬停蓝色可达格：绘制折线路径 + AP 消耗 + 落点战术气泡
+	# 2) 悬停蓝色可达格：绘制折线路径 + AP 消耗 + 落点战术气泡（正向防御 +N）
 	if active_order == &"move" and selected_unit != &"" and reachable.has(h):
 		TacticalCursor.apply(&"move")
 		var path: Array[Vector2i] = sim.get_move_path(selected_unit, h)
@@ -502,7 +525,8 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		var cost: float = float(reachable[h])
 		var su: UnitState = state.get_unit(selected_unit)
 		var rem: float = maxf(0.0, su.ap - cost) if su != null else 0.0
-		hud.set_tip("%s（掩护 %d）— 移动消耗 %s AP，剩余 %s AP" % [state.terrain_name(h), state.cover_at(h), UnitCard.fmt_ap(cost), UnitCard.fmt_ap(rem)])
+		var def_b2: int = absi(state.cover_at(h)) + (1 if state.has_wreck(h) else 0)
+		hud.set_tip("%s（防御 +%d）— 移动消耗 %s AP，剩余 %s AP" % [state.terrain_name(h), def_b2, UnitCard.fmt_ap(cost), UnitCard.fmt_ap(rem)])
 		return
 	# 3) 攻击模式下悬停被视线阻挡的格
 	if active_order in ATTACK_ORDERS and selected_unit != &"":
@@ -510,42 +534,137 @@ func _on_hover_changed(picked: Dictionary) -> void:
 		var blocked: Array = info.get("in_range_blocked", [])
 		if blocked.has(h):
 			TacticalCursor.apply(&"blocked")
+			hud.show_hover_bubble(mp, "[color=#ff7755]视线受阻[/color]\n" + _build_terrain_hover_bubble(h))
 			hud.set_tip("视线受阻：该格被高粱地/村院或砖石炮楼遮挡")
 			return
 	TacticalCursor.apply(&"engineer" if active_order == &"sabotage_road" else &"default")
-	var base_info: String = "%s（掩护 %d）" % [state.terrain_name(h), state.cover_at(h)]
+	var def_b3: int = absi(state.cover_at(h)) + (1 if state.has_wreck(h) else 0)
+	var base_info: String = "%s（防御 +%d）" % [state.terrain_name(h), def_b3]
 	if state.has_wreck(h):
-		base_info += " [车辆残骸 -1 掩护]"
+		base_info += " [残骸防御+1]"
 	if state.is_concealing(h):
 		base_info += " [隐蔽]"
 	if state.is_extraction_hex(h):
 		base_info += " [撤离区]"
+	hud.show_hover_bubble(mp, _build_terrain_hover_bubble(h))
 	hud.set_tip(base_info)
 
 
+func _on_order_hovered(oid: StringName, screen_pos: Vector2) -> void:
+	if sim == null:
+		return
+	if oid == &"undo":
+		hud.show_hover_bubble(screen_pos, "[color=#f2bf52]撤销移动 [Z][/color]\n退回本回合最近一次移动前的原位并返还 AP（仅限未开火、未惊动新敌前可用）。")
+		return
+	var od: Dictionary = _orders_meta.get(String(oid), {})
+	var oname: String = str(od.get("name", BattleHUD.ORDER_NAMES.get(oid, String(oid))))
+	var desc: String = str(od.get("desc", ""))
+	var ap_v: float = float(od.get("ap", 0.0))
+	var ammo_v: int = int(od.get("ammo", 0))
+	var rng_v: int = int(od.get("range", 0))
+	var has_cnt: bool = bool(od.get("has_counter", false))
+	var meta_parts: Array[String] = []
+	if ap_v > 0.0:
+		meta_parts.append("%s AP" % UnitCard.fmt_ap(ap_v))
+	if ammo_v > 0:
+		meta_parts.append("%d 弹药" % ammo_v)
+	if rng_v > 0:
+		meta_parts.append("射程 %d 格" % rng_v)
+		meta_parts.append("[color=#ff8866]触发反击[/color]" if has_cnt else "[color=#70e070]远程免反击[/color]")
+	var lines: Array[String] = ["[color=#f2bf52]%s[/color]" % oname]
+	if not meta_parts.is_empty():
+		lines.append(" · ".join(meta_parts))
+	if desc != "":
+		lines.append("[color=#d8d4c8]%s[/color]" % desc)
+	hud.show_hover_bubble(screen_pos, "\n".join(lines))
+
+
+func _on_unit_tab_hovered(uid: StringName, screen_pos: Vector2) -> void:
+	if sim == null:
+		return
+	var u: UnitState = sim.get_state().get_unit(uid)
+	if u != null and u.is_active():
+		hud.show_hover_bubble(screen_pos, _build_friendly_hover_bubble(u))
+
+
+func _build_friendly_hover_bubble(u: UnitState) -> String:
+	var state: BattleState = sim.get_state()
+	var td: Dictionary = _units_meta.get(String(u.template), {})
+	var desc: String = str(td.get("desc", ""))
+	var def_b: int = absi(state.cover_at(u.hex)) + (1 if state.has_wreck(u.hex) else 0)
+	var ent_s: String = " + 散兵坑防御+1" if u.entrenched else ""
+	var st_tags: Array[String] = []
+	if u.pinned:
+		st_tags.append("[color=#ff5544]钉死[/color]")
+	if u.overwatch:
+		st_tags.append("[color=#f2bf52]警戒[/color]")
+	if u.entrenched:
+		st_tags.append("[color=#80d870]掘壕(防+1)[/color]")
+	if u.is_dragging():
+		st_tags.append("[color=#f2bf52]拖拽中[/color]")
+	elif not u.has_fired and state.is_concealing(u.hex):
+		st_tags.append("[color=#70e070]隐蔽[/color]")
+	var lines: Array[String] = []
+	lines.append("[color=#70c8ff]%s[/color]  活跃 %d/%d 步 · %s/%s AP · 弹药 %d/%d" % [
+		u.name, u.active_steps(), u.total_steps(), UnitCard.fmt_ap(u.ap), UnitCard.fmt_ap(u.effective_max_ap()), u.ammo, u.ammo_cap()
+	])
+	lines.append("所在：%s（防御 +%d%s）%s" % [state.terrain_name(u.hex), def_b, ent_s, ("  " + " ".join(st_tags)) if not st_tags.is_empty() else ""])
+	if desc != "":
+		lines.append("[color=#c8c4b8]%s[/color]" % desc)
+	return "\n".join(lines)
+
+
 func _build_enemy_hover_bubble(eu: UnitState) -> String:
-	if selected_unit == &"":
-		return ""
-	var best_order: StringName = _pick_default_attack_order(selected_unit, eu.id)
-	if best_order == &"":
-		return ""
-	var pv: AttackPreview = sim.preview_attack(selected_unit, best_order, eu.id)
-	if not pv.valid:
-		return ""
-	var olabel: String = str(BattleHUD.ORDER_NAMES.get(best_order, String(best_order)))
-	var tags: Array[String] = []
-	if pv.shatter_risk:
-		tags.append("[color=#ff4433]围歼！[/color]")
-	elif pv.retreat_likely:
-		tags.append("[color=#ffaa44]击退[/color]")
-	if pv.bugle_likely:
-		tags.append("[color=#f2bf52]冲锋号![/color]")
-	if pv.will_break_overwatch:
-		tags.append("[color=#80d8ff]破警戒[/color]")
-	var t_str: String = ("  " + " ".join(tags)) if not tags.is_empty() else ""
-	return "[color=#f2bf52]%s[/color] (%sAP)  预计消灭 [b]%d~%d步[/b] | 压制 %d步%s\n[color=#a89880]左键点击展开详细战果并切换指令[/color]" % [
-		olabel, UnitCard.fmt_ap(pv.ap_cost), pv.expected_kills_min, pv.expected_kills_max, pv.expected_suppressions, t_str
-	]
+	var state: BattleState = sim.get_state()
+	var td: Dictionary = _units_meta.get(String(eu.template), {})
+	var desc: String = str(td.get("desc", ""))
+	var def_b: int = absi(state.cover_at(eu.hex)) + (1 if state.has_wreck(eu.hex) else 0)
+	var ent_s: String = "+1壕" if eu.entrenched else ""
+	var lines: Array[String] = []
+	lines.append("[color=#ff6655]%s[/color]  活跃 %d/%d 步 · 防御 +%d%s%s" % [
+		eu.name, eu.active_steps(), eu.total_steps(), def_b, ent_s,
+		" [color=#70e070][已钉死·免反击][/color]" if eu.pinned else " [color=#ffaa55][1格交火会反击][/color]"
+	])
+	if selected_unit != &"":
+		var best_order: StringName = _pick_default_attack_order(selected_unit, eu.id)
+		if best_order != &"":
+			var pv: AttackPreview = sim.preview_attack(selected_unit, best_order, eu.id)
+			if pv.valid:
+				var olabel: String = str(BattleHUD.ORDER_NAMES.get(best_order, String(best_order)))
+				var cnt_str: String = "[color=#70e070]免反击[/color]" if pv.counter_exempt_reason != "" else ("[color=#ff6655]我损 %d灭/%d压[/color]" % [pv.expected_counter_kills, pv.expected_counter_suppressions])
+				lines.append("[color=#f2bf52]%s[/color](%sAP)  敌损 [b]%d~%d灭/%d压[/b] | %s" % [
+					olabel, UnitCard.fmt_ap(pv.ap_cost), pv.expected_kills_min, pv.expected_kills_max, pv.expected_suppressions, cnt_str
+				])
+	if desc != "":
+		lines.append("[color=#c8c4b8]%s[/color]" % desc)
+	return "\n".join(lines)
+
+
+func _build_terrain_hover_bubble(h: Vector2i) -> String:
+	var state: BattleState = sim.get_state()
+	var code: String = str(state.terrain.get(h, "L"))
+	var td: Dictionary = _terrain_meta.get(code, {})
+	var tname: String = state.terrain_name(h)
+	var def_b: int = absi(state.cover_at(h))
+	var wreck_s: String = " + 残骸防御 +1（阻挡敌车）" if state.has_wreck(h) else ""
+	var mv: float = float(td.get("move_cost", 1.0))
+	var desc: String = str(td.get("desc", ""))
+	var flags: Array[String] = []
+	if state.is_concealing(h):
+		flags.append("隐蔽")
+	if bool(td.get("blocks_los", false)):
+		flags.append("阻视线")
+	if bool(td.get("entrenchable", false)):
+		flags.append("可掘壕(+1防)")
+	if state.is_extraction_hex(h):
+		flags.append("[color=#70e070]撤离区[/color]")
+	var lines: Array[String] = []
+	lines.append("[color=#f2bf52]%s[/color]  防御 +%d%s · 通行 %s AP" % [tname, def_b, wreck_s, UnitCard.fmt_ap(mv)])
+	if not flags.is_empty():
+		lines.append("[color=#9cc4a0]%s[/color]" % " · ".join(flags))
+	if desc != "":
+		lines.append("[color=#c8c4b8]%s[/color]" % desc)
+	return "\n".join(lines)
 
 
 func _build_move_hover_bubble(h: Vector2i) -> String:
@@ -555,9 +674,11 @@ func _build_move_hover_bubble(h: Vector2i) -> String:
 		return ""
 	var cost: float = float(reachable.get(h, 0.0))
 	var rem: float = maxf(0.0, su.ap - cost)
-	var cov: int = state.cover_at(h) + (-1 if state.has_wreck(h) else 0)
+	var def_b: int = absi(state.cover_at(h)) + (1 if state.has_wreck(h) else 0)
+	var code: String = str(state.terrain.get(h, "L"))
+	var td: Dictionary = _terrain_meta.get(code, {})
 	var lines: Array[String] = []
-	lines.append("[color=#f2bf52]%s[/color]  掩护 %d%s" % [state.terrain_name(h), cov, "  [隐蔽]" if state.is_concealing(h) else ""])
+	lines.append("[color=#f2bf52]%s[/color]  防御 +%d%s" % [state.terrain_name(h), def_b, "  [隐蔽]" if state.is_concealing(h) else ""])
 	lines.append("消耗 [b]%s AP[/b]  →  剩余 [b]%s AP[/b]" % [UnitCard.fmt_ap(cost), UnitCard.fmt_ap(rem)])
 	var warns: Array[String] = []
 	if state.is_in_enemy_zoc(&"player", h):
@@ -570,8 +691,8 @@ func _build_move_hover_bubble(h: Vector2i) -> String:
 		warns.append("[color=#ff7755]敌 1 队射界内[/color]")
 	if not warns.is_empty():
 		lines.append("  ".join(warns))
-	# 到达后可射界内敌军数 & 夹击数
-	var atk_r: int = 5 if su.has_tag(&"mg") else 3
+	# 到达后可射界内敌军数 & 夹击数（M2.8 常规射程 1 / 远程重火力射程 2）
+	var atk_r: int = 2 if (su.has_tag(&"mg") or su.has_tag(&"mortar")) else 1
 	var in_r: int = 0
 	var flank_n: int = 0
 	for eu: UnitState in state.active_units(&"enemy"):
@@ -582,6 +703,9 @@ func _build_move_hover_bubble(h: Vector2i) -> String:
 			flank_n += 1
 	if in_r > 0 or flank_n > 0:
 		lines.append("[color=#80d870]落点射界内敌军 %d 队%s[/color]" % [in_r, ("（贴身夹击 %d）" % flank_n) if flank_n > 0 else ""])
+	var desc: String = str(td.get("desc", ""))
+	if desc != "":
+		lines.append("[color=#a8a498]%s[/color]" % desc)
 	return "\n".join(lines)
 
 
@@ -1128,9 +1252,9 @@ func _play_one_event(ev: Dictionary) -> void:
 				pen.set_entrenched(act, not _skip_requested)
 				if act:
 					fx.dust_ring(pen.position)
-					fx.popup(pen.position + Vector3(0, 0.85, 0), "散兵坑 -1掩护", Color(0.85, 0.8, 0.55), 44, 1.1)
+					fx.popup(pen.position + Vector3(0, 0.85, 0), "散兵坑防御 +1", Color(0.85, 0.8, 0.55), 44, 1.1)
 			if act:
-				hud.push_log("[color=#c8b880]%s 构筑散兵坑（掩护 -1）[/color]" % _unit_name(uid_en))
+				hud.push_log("[color=#c8b880]%s 构筑散兵坑（防御 +1，移动后失效）[/color]" % _unit_name(uid_en))
 		"attack_resolved":
 			await _anim_attack(ev)
 		"battle_started":
@@ -1199,7 +1323,7 @@ func _play_one_event(ev: Dictionary) -> void:
 			await _wait(0.32)
 		"wreck_spawned":
 			board.sync_wrecks(state.wrecks)
-			hud.push_log("[color=#c0a070]车辆残骸阻断公路并提供 -1 掩护[/color]")
+			hud.push_log("[color=#c0a070]车辆残骸阻断公路，步兵在此获防御 +1[/color]")
 		"terrain_changed":
 			var h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
 			var code: String = str(ev.get("code", "V"))
@@ -1210,7 +1334,7 @@ func _play_one_event(ev: Dictionary) -> void:
 				if not _skip_requested:
 					cam_rig.add_shake(0.18)
 					fx.dust_ring(tp_w)
-				hud.push_log("[color=#e0b860]公路已破坏（敌方车辆无法通行）[/color]")
+				hud.push_log("[color=#e0b860]公路已破坏（敌方车辆无法通行，步兵获防御 +1）[/color]")
 			elif code == "S_BURNT":
 				if not _skip_requested:
 					fx.terrain_burn_fx(tp_w)

@@ -63,7 +63,7 @@ func _ready() -> void:
 	skip_btn.offset_right = -24
 	skip_btn.offset_top = -54
 	skip_btn.offset_bottom = -18
-	skip_btn.pressed.connect(_go_title)
+	skip_btn.pressed.connect(_go_battle)
 	add_child(skip_btn)
 	Sfx.play(&"intro_wind")
 	_play_slide(0)
@@ -78,7 +78,7 @@ func _play_slide(i: int) -> void:
 	if _done:
 		return
 	if i >= LINES.size():
-		_go_title()
+		_go_battle()
 		return
 	_idx = i
 	_label.text = LINES[i]
@@ -106,16 +106,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _done:
 		return
 	if event.is_action_pressed(&"cancel"):
-		_go_title()
+		_go_battle()
 		return
 	if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo):
 		_play_slide(_idx + 1)
 
 
-func _go_title() -> void:
+func _go_battle() -> void:
 	if _done:
 		return
 	_done = true
 	if _tween and _tween.is_valid():
 		_tween.kill()
-	get_tree().change_scene_to_file("res://scenes/title.tscn")
+	ViewSettings.start_in_deployment = true
+	get_tree().change_scene_to_file("res://scenes/battle.tscn")

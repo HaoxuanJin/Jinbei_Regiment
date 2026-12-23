@@ -146,6 +146,43 @@ static func steel_sub_panel(pad_h: int = 8, pad_v: int = 6) -> StyleBoxFlat:
 	return sb
 
 
+## M2.8 厚重不透明深炭暗铁钢板框（alpha >= 0.98，包裹底部技能栏与右侧部队栏，杜绝浮空刺眼）
+static func opaque_steel_frame(pad_h: int = 12, pad_v: int = 8) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.068, 0.078, 0.090, 0.98)
+	sb.border_color = Color(0.42, 0.38, 0.30, 1.0)
+	sb.border_width_top = 2
+	sb.border_width_left = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(3)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
+
+
+## M2.8 全局半透明悬浮介绍窗底框
+static func hover_info_panel(pad_h: int = 12, pad_v: int = 8) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.062, 0.074, 0.088, 0.90)
+	sb.border_color = Color(0.56, 0.48, 0.34, 0.92)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 2)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
+
+
 static func paper_panel(pad_h: int = 24, pad_v: int = 18) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = PAPER_BG

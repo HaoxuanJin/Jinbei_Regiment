@@ -92,12 +92,14 @@ func _build_ui() -> void:
 	sp.custom_minimum_size = Vector2(0, 18)
 	vb.add_child(sp)
 	var btn_start: Button = Button.new()
-	btn_start.text = "开始战役 — 第一幕 · 伏击日军运输队"
-	btn_start.custom_minimum_size = Vector2(0, 50)
-	btn_start.add_theme_font_size_override("font_size", 19)
+	btn_start.text = "新开始"
+	btn_start.custom_minimum_size = Vector2(0, 52)
+	btn_start.add_theme_font_size_override("font_size", 20)
+	UiTheme.style_end_turn_button(btn_start)
 	btn_start.pressed.connect(func() -> void:
-		Sfx.play(&"ui_click")
-		open_briefing()
+		Sfx.play(&"ui_stamp_confirm")
+		ViewSettings.start_in_deployment = true
+		get_tree().change_scene_to_file("res://scenes/intro.tscn")
 	)
 	vb.add_child(btn_start)
 	var btn_set: Button = Button.new()

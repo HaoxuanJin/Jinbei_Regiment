@@ -136,8 +136,9 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 		_enemy_badge.queue_redraw()
 	_name.text = u.name
 	_name.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if is_p else Color(0.95, 0.48, 0.40))
-	var cov_s: String = "%d" % cover if cover != 0 else "0"
-	_cover_lb.text = "%s 掩护%s" % [terrain_name, cov_s]
+	var def_bonus: int = absi(cover)
+	var ent_str: String = "+1壕" if u.entrenched else ""
+	_cover_lb.text = "%s 防御+%d%s" % [terrain_name, def_bonus, ent_str]
 	_pip_bar.set_steps(u.steps, u.faction, 16.0, true)
 	_ap_cur = u.ap
 	_ap_max = u.effective_max_ap()
@@ -149,7 +150,7 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 	if u.overwatch:
 		tags.append("警戒")
 	if u.entrenched:
-		tags.append("散兵坑")
+		tags.append("散兵坑防御+1")
 	if u.intel_marked:
 		tags.append("弱点+1")
 	if u.is_dragging():

@@ -91,11 +91,11 @@ void fragment() {
 		vec3 a_gravel = mix(texture(tex_gravel_albedo, uv_a * 1.25).rgb, texture(tex_gravel_albedo, uv_b).rgb, 0.32);
 		vec3 a_grass = mix(texture(tex_grass_albedo, uv_a * 1.1).rgb, texture(tex_grass_albedo, uv_b).rgb, 0.30);
 
-		// Rich earthy Northern China WWII autumn palette harmonizing (prevents overexposure)
-		a_loess *= vec3(0.74, 0.68, 0.58);
-		a_mud *= vec3(0.56, 0.50, 0.44);
-		a_gravel *= vec3(0.68, 0.66, 0.62);
-		a_grass *= vec3(0.62, 0.60, 0.44);
+		// Restrained cooler WWII cinema palette harmonizing (eliminates yellow glare)
+		a_loess *= vec3(0.68, 0.65, 0.60);
+		a_mud *= vec3(0.52, 0.50, 0.47);
+		a_gravel *= vec3(0.66, 0.66, 0.65);
+		a_grass *= vec3(0.56, 0.57, 0.46);
 
 		albedo = a_loess * w.r + a_mud * w.g + a_gravel * w.b + a_grass * w.a;
 

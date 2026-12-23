@@ -8,8 +8,12 @@ extends CanvasLayer
 ## - 底部：超薄居中暗铁拉丝栏（panel_steel_9slice.png），左为紧凑活跃单位概要，右为 4 张 Blender 透明底 3D 部队缩略图卡（card_unit_*.png + thumb_*.png）
 
 signal order_selected(order_id: StringName)
+signal order_hovered(order_id: StringName, screen_pos: Vector2)
+signal order_unhovered
 signal preview_order_switched(order_id: StringName)
 signal unit_tab_selected(unit_id: StringName)
+signal unit_tab_hovered(unit_id: StringName, screen_pos: Vector2)
+signal unit_tab_unhovered
 signal end_turn_pressed
 signal start_battle_pressed
 signal deploy_rotate_pressed
@@ -45,11 +49,13 @@ var phase_lb: Label
 var alert_lb: Label
 var warn_lb: Label
 var pow_lb: Label
-var unit_tabs: HBoxContainer
+var unit_tabs: VBoxContainer
+var right_unit_frame: PanelContainer
 var obj_box: VBoxContainer
 var toast_box: VBoxContainer
 var unit_card: UnitCard
-var order_bar: VBoxContainer
+var skill_frame: PanelContainer
+var order_bar: HBoxContainer
 var deploy_bar: HBoxContainer
 var plate_layer: UnitPlateLayer
 var preview_panel: CombatPreviewPanel
@@ -88,8 +94,8 @@ func _ready() -> void:
 	_build_top_center_strip(root)
 	_build_top_left_objectives(root)
 	_build_top_right_turn_cluster(root)
-	_build_right_skill_column(root)
-	_build_bottom_unit_bar(root)
+	_build_right_unit_column(root)
+	_build_bottom_command_bar(root)
 	_build_right_preview_and_drawer(root)
 	_build_hover_bubble(root)
 	_build_banner(root)
@@ -290,32 +296,35 @@ func _build_top_right_turn_cluster(root: Control) -> void:
 	util_hb.add_child(btn_set)
 
 
-func _build_right_skill_column(root: Control) -> void:
-	# 右侧贴边纵向一列圆形双环暗铁技能钮
-	order_bar = VBoxContainer.new()
-	order_bar.anchor_left = 1.0
-	order_bar.anchor_right = 1.0
-	order_bar.anchor_top = 0.5
-	order_bar.anchor_bottom = 0.5
-	order_bar.offset_left = -82
-	order_bar.offset_right = -10
-	order_bar.offset_top = -220
-	order_bar.offset_bottom = 260
-	order_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	order_bar.add_theme_constant_override("separation", 6)
-	order_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(order_bar)
+func _build_right_unit_column(root: Control) -> void:
+	# M2.8 右侧贴边竖排 4 张 3D 部队缩略图卡（包裹于厚重不透明深铁框内）
+	right_unit_frame = PanelContainer.new()
+	right_unit_frame.anchor_left = 1.0
+	right_unit_frame.anchor_right = 1.0
+	right_unit_frame.anchor_top = 0.0
+	right_unit_frame.anchor_bottom = 0.0
+	right_unit_frame.offset_left = -168
+	right_unit_frame.offset_right = -10
+	right_unit_frame.offset_top = 152
+	right_unit_frame.offset_bottom = 528
+	right_unit_frame.add_theme_stylebox_override("panel", UiTheme.opaque_steel_frame(6, 6))
+	root.add_child(right_unit_frame)
+	unit_tabs = VBoxContainer.new()
+	unit_tabs.alignment = BoxContainer.ALIGNMENT_BEGIN
+	unit_tabs.add_theme_constant_override("separation", 6)
+	right_unit_frame.add_child(unit_tabs)
 
 
-func _build_bottom_unit_bar(root: Control) -> void:
+func _build_bottom_command_bar(root: Control) -> void:
+	# M2.8 底部居中命令栏：左当前单位卡 + 右横向圆形技能钮（包裹在厚重不透明深炭暗铁钢板框内）
 	var wrap: VBoxContainer = VBoxContainer.new()
 	wrap.anchor_left = 0.5
 	wrap.anchor_right = 0.5
 	wrap.anchor_top = 1.0
 	wrap.anchor_bottom = 1.0
-	wrap.offset_left = -485
-	wrap.offset_right = 485
-	wrap.offset_top = -134
+	wrap.offset_left = -520
+	wrap.offset_right = 460
+	wrap.offset_top = -140
 	wrap.offset_bottom = -8
 	wrap.alignment = BoxContainer.ALIGNMENT_END
 	wrap.add_theme_constant_override("separation", 4)
@@ -328,23 +337,23 @@ func _build_bottom_unit_bar(root: Control) -> void:
 	tip_lb.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
 	tip_lb.add_theme_constant_override("outline_size", 5)
 	wrap.add_child(tip_lb)
-	# 超薄拉丝暗铁底栏（panel_steel_9slice.png）
-	var bar_p: PanelContainer = PanelContainer.new()
-	bar_p.add_theme_stylebox_override("panel", UiTheme.steel_panel(10, 6))
-	wrap.add_child(bar_p)
+	# 厚重不透明深炭暗铁底框（alpha >= 0.98，绝不浮空伤眼）
+	skill_frame = PanelContainer.new()
+	skill_frame.add_theme_stylebox_override("panel", UiTheme.opaque_steel_frame(12, 8))
+	wrap.add_child(skill_frame)
 	var bhb: HBoxContainer = HBoxContainer.new()
 	bhb.alignment = BoxContainer.ALIGNMENT_CENTER
-	bhb.add_theme_constant_override("separation", 10)
-	bar_p.add_child(bhb)
+	bhb.add_theme_constant_override("separation", 12)
+	skill_frame.add_child(bhb)
 	# 左侧：紧凑活跃单位详情卡
 	unit_card = UnitCard.new()
 	bhb.add_child(unit_card)
-	# 右侧：4 张带透明底 3D 部队缩略图的部队卡
-	unit_tabs = HBoxContainer.new()
-	unit_tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	unit_tabs.add_theme_constant_override("separation", 8)
-	bhb.add_child(unit_tabs)
-	# 战前部署条（部署阶段替代部队卡）
+	# 右侧：横向排列的圆形双环暗铁技能按钮栏
+	order_bar = HBoxContainer.new()
+	order_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	order_bar.add_theme_constant_override("separation", 6)
+	bhb.add_child(order_bar)
+	# 战前部署条（部署阶段替代技能栏）
 	deploy_bar = HBoxContainer.new()
 	deploy_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	deploy_bar.add_theme_constant_override("separation", 12)
@@ -370,14 +379,14 @@ func _build_bottom_unit_bar(root: Control) -> void:
 
 
 func _build_right_preview_and_drawer(root: Control) -> void:
-	# 右侧攻守对决战果预览卡（避开右侧圆形技能列与底栏）
+	# 右侧攻守对决战果预览卡（位于右侧部队卡左侧，零重叠零截断）
 	var pv_wrap: VBoxContainer = VBoxContainer.new()
 	pv_wrap.anchor_left = 1.0
 	pv_wrap.anchor_right = 1.0
 	pv_wrap.anchor_top = 0.0
 	pv_wrap.anchor_bottom = 1.0
-	pv_wrap.offset_left = -470
-	pv_wrap.offset_right = -94
+	pv_wrap.offset_left = -562
+	pv_wrap.offset_right = -178
 	pv_wrap.offset_top = 152
 	pv_wrap.offset_bottom = -142
 	pv_wrap.alignment = BoxContainer.ALIGNMENT_END
@@ -394,8 +403,8 @@ func _build_right_preview_and_drawer(root: Control) -> void:
 	log_drawer.anchor_right = 1.0
 	log_drawer.anchor_top = 0.0
 	log_drawer.anchor_bottom = 1.0
-	log_drawer.offset_left = -486
-	log_drawer.offset_right = -94
+	log_drawer.offset_left = -574
+	log_drawer.offset_right = -178
 	log_drawer.offset_top = 152
 	log_drawer.offset_bottom = -142
 	log_drawer.add_theme_stylebox_override("panel", UiTheme.paper_panel(16, 12))
@@ -436,7 +445,7 @@ func _build_right_preview_and_drawer(root: Control) -> void:
 
 func _build_hover_bubble(root: Control) -> void:
 	hover_panel = PanelContainer.new()
-	hover_panel.add_theme_stylebox_override("panel", UiTheme.steel_panel(10, 6))
+	hover_panel.add_theme_stylebox_override("panel", UiTheme.hover_info_panel(12, 8))
 	hover_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_panel.visible = false
 	hover_lb = RichTextLabel.new()
@@ -444,8 +453,8 @@ func _build_hover_bubble(root: Control) -> void:
 	hover_lb.fit_content = true
 	hover_lb.scroll_active = false
 	hover_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hover_lb.custom_minimum_size = Vector2(270, 0)
-	hover_lb.add_theme_font_size_override("normal_font_size", 13)
+	hover_lb.custom_minimum_size = Vector2(300, 0)
+	hover_lb.add_theme_font_size_override("normal_font_size", 12)
 	hover_lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_panel.add_child(hover_lb)
 	root.add_child(hover_panel)
@@ -458,8 +467,8 @@ func show_hover_bubble(screen_pos: Vector2, bbcode: String) -> void:
 	hover_lb.text = bbcode
 	hover_panel.visible = true
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var x: float = clampf(screen_pos.x + 18.0, 12.0, vp.x - 360.0)
-	var y: float = clampf(screen_pos.y - 72.0, 56.0, vp.y - 170.0)
+	var x: float = clampf(screen_pos.x + 18.0, 12.0, vp.x - 340.0)
+	var y: float = clampf(screen_pos.y - 110.0, 52.0, vp.y - 190.0)
 	hover_panel.position = Vector2(x, y)
 
 
@@ -561,7 +570,7 @@ func refresh_state(state: BattleState, selected_id: StringName, busy: bool, _can
 		warn_lb.text = "车队未惊动"
 		warn_lb.add_theme_color_override("font_color", ViewSettings.COL_GREEN)
 	order_bar.visible = not is_deploy
-	unit_tabs.visible = not is_deploy
+	right_unit_frame.visible = not is_deploy
 	deploy_bar.visible = is_deploy
 	btn_end_turn.visible = not is_deploy
 	btn_end_turn.disabled = busy or state.phase != &"player" or state.over
@@ -603,7 +612,7 @@ func _make_unit_thumb_card(u: UnitState, is_sel: bool, busy: bool) -> Button:
 	b.button_pressed = is_sel
 	b.disabled = busy
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(146, 96)
+	b.custom_minimum_size = Vector2(144, 84)
 	# 应用 HQ 拉丝单位卡 PNG 切图（normal / hover / selected）
 	var tn: Texture2D = UiTheme.get_skin_tex("card_unit_selected.png" if is_sel else "card_unit_normal.png")
 	var th: Texture2D = UiTheme.get_skin_tex("card_unit_selected.png" if is_sel else "card_unit_hover.png")
@@ -641,8 +650,8 @@ func _make_unit_thumb_card(u: UnitState, is_sel: bool, busy: bool) -> Button:
 		tr.texture = thumb_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.position = Vector2(30, 4)
-		tr.size = Vector2(86, 68)
+		tr.position = Vector2(32, 3)
+		tr.size = Vector2(80, 58)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.add_child(tr)
 
@@ -664,8 +673,8 @@ func _make_unit_thumb_card(u: UnitState, is_sel: bool, busy: bool) -> Button:
 
 	# 底部番号 + 迷你血点
 	var foot: HBoxContainer = HBoxContainer.new()
-	foot.position = Vector2(7, 73)
-	foot.size = Vector2(132, 18)
+	foot.position = Vector2(7, 62)
+	foot.size = Vector2(130, 18)
 	foot.add_theme_constant_override("separation", 4)
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(foot)
@@ -685,6 +694,8 @@ func _make_unit_thumb_card(u: UnitState, is_sel: bool, busy: bool) -> Button:
 
 	var uid: StringName = u.id
 	b.pressed.connect(func() -> void: unit_tab_selected.emit(uid))
+	b.mouse_entered.connect(func() -> void: unit_tab_hovered.emit(uid, b.get_global_rect().position + Vector2(-320.0, 16.0)))
+	b.mouse_exited.connect(func() -> void: unit_tab_unhovered.emit())
 	return b
 
 
@@ -716,6 +727,8 @@ func refresh_orders(legal_orders: Array[Dictionary], active_order: StringName, b
 		tb.disabled = busy
 		var id_copy: StringName = oid
 		tb.pressed.connect(func() -> void: order_selected.emit(id_copy))
+		tb.mouse_entered.connect(func() -> void: order_hovered.emit(id_copy, tb.get_global_rect().position + Vector2(-60.0, -30.0)))
+		tb.mouse_exited.connect(func() -> void: order_unhovered.emit())
 		order_bar.add_child(tb)
 		if idx <= 6:
 			_hotkey_orders.append(oid)
@@ -728,6 +741,8 @@ func refresh_orders(legal_orders: Array[Dictionary], active_order: StringName, b
 	ub.tooltip_text = "撤销上次移动 [Z]"
 	ub.disabled = busy or not can_undo
 	ub.pressed.connect(func() -> void: undo_pressed.emit())
+	ub.mouse_entered.connect(func() -> void: order_hovered.emit(&"undo", ub.get_global_rect().position + Vector2(-60.0, -30.0)))
+	ub.mouse_exited.connect(func() -> void: order_unhovered.emit())
 	order_bar.add_child(ub)
 
 

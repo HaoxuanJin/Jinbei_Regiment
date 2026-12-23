@@ -20,6 +20,7 @@ var _shift_hdr_val: Label
 var _shift_box: VBoxContainer
 var _res_panel: PanelContainer
 var _res_lb: Label
+var _counter_lb: Label
 var _badges_lb: Label
 var _warn_lb: Label
 var _btn_ok: Button
@@ -128,9 +129,14 @@ func _ready() -> void:
 	rvb.add_theme_constant_override("separation", 3)
 	_res_panel.add_child(rvb)
 	_res_lb = Label.new()
-	_res_lb.add_theme_font_size_override("font_size", 15)
+	_res_lb.add_theme_font_size_override("font_size", 14)
 	_res_lb.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
 	rvb.add_child(_res_lb)
+	_counter_lb = Label.new()
+	_counter_lb.add_theme_font_size_override("font_size", 13)
+	_counter_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_counter_lb.custom_minimum_size = Vector2(336, 0)
+	rvb.add_child(_counter_lb)
 	_badges_lb = Label.new()
 	_badges_lb.add_theme_font_size_override("font_size", 13)
 	_badges_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -228,9 +234,18 @@ func show_preview_vs(order_label: String, att: UnitState, tgt: UnitState, previe
 			row.add_child(k)
 			row.add_child(v)
 			_shift_box.add_child(row)
-	_res_lb.text = "预计：消灭 %d～%d 步（均 %d） | 压制 %d 步" % [
+	_res_lb.text = "预计敌损：消灭 %d～%d 步（均 %d） | 压制 %d 步" % [
 		preview.expected_kills_min, preview.expected_kills_max, preview.expected_kills, preview.expected_suppressions
 	]
+	if preview.counter_exempt_reason != "":
+		_counter_lb.text = "预计我损（反击）：免反击（%s）" % preview.counter_exempt_reason
+		_counter_lb.add_theme_color_override("font_color", ViewSettings.COL_GREEN)
+	elif preview.expected_counter_kills > 0 or preview.expected_counter_suppressions > 0:
+		_counter_lb.text = "预计我损（反击）：消灭 %d 步 | 压制 %d 步" % [preview.expected_counter_kills, preview.expected_counter_suppressions]
+		_counter_lb.add_theme_color_override("font_color", Color(1.0, 0.42, 0.34))
+	else:
+		_counter_lb.text = "预计我损（反击）：敌方反击微弱（0 步）"
+		_counter_lb.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	var badges: Array[String] = []
 	var badge_col: Color = UiTheme.BRONZE_GOLD
 	if preview.shatter_risk:
@@ -246,8 +261,6 @@ func show_preview_vs(order_label: String, att: UnitState, tgt: UnitState, previe
 	_badges_lb.add_theme_color_override("font_color", badge_col)
 	_badges_lb.visible = not badges.is_empty()
 	var warns: Array[String] = []
-	if preview.expected_counter_kills > 0 or preview.expected_counter_suppressions > 0:
-		warns.append("白刃反击：预计承受 -%d 步消灭 / %d 步压制" % [preview.expected_counter_kills, preview.expected_counter_suppressions])
 	if not preview.valid and preview.reason != "":
 		warns.append("不可执行：%s" % preview.reason)
 	_warn_lb.text = "\n".join(warns)

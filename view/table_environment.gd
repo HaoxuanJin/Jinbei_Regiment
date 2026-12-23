@@ -17,25 +17,25 @@ func _build_world_env() -> void:
 	var env: Environment = Environment.new()
 	var sky: Sky = Sky.new()
 	var smat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	smat.sky_top_color = Color(0.20, 0.34, 0.54)
-	smat.sky_horizon_color = Color(0.76, 0.70, 0.58)
-	smat.ground_bottom_color = Color(0.24, 0.21, 0.16)
-	smat.ground_horizon_color = Color(0.58, 0.52, 0.42)
-	smat.sun_angle_max = 22.0
-	smat.sun_curve = 0.18
+	smat.sky_top_color = Color(0.24, 0.30, 0.38)
+	smat.sky_horizon_color = Color(0.62, 0.63, 0.61)
+	smat.ground_bottom_color = Color(0.20, 0.19, 0.17)
+	smat.ground_horizon_color = Color(0.48, 0.47, 0.44)
+	smat.sun_angle_max = 18.0
+	smat.sun_curve = 0.22
 	sky.sky_material = smat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.65
-	env.ambient_light_color = Color(0.46, 0.58, 0.76)
-	env.ambient_light_energy = 0.30
+	env.ambient_light_sky_contribution = 0.68
+	env.ambient_light_color = Color("#6f8296")
+	env.ambient_light_energy = 0.34
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.86
+	env.tonemap_exposure = 0.90
 	env.glow_enabled = true
-	env.glow_intensity = 0.30
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.40
 	# SSAO + SSIL 强化建筑/树木/士兵/战壕接触阴影与间接反弹光
 	env.ssao_enabled = true
 	env.ssao_radius = 0.85
@@ -49,22 +49,24 @@ func _build_world_env() -> void:
 	env.fog_depth_begin = 34.0
 	env.fog_depth_end = 118.0
 	env.fog_depth_curve = 1.35
-	env.fog_light_color = Color(0.72, 0.68, 0.60)
-	env.fog_light_energy = 0.90
-	env.fog_aerial_perspective = 0.42
+	env.fog_light_color = Color(0.58, 0.60, 0.60)
+	env.fog_light_energy = 0.82
+	env.fog_aerial_perspective = 0.45
 	env.fog_sky_affect = 0.55
+	# M2.8 电影级冷峻低饱和低对比色调（参考《集结号》/《拯救大兵瑞恩》）
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.96
-	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 0.72
+	env.adjustment_contrast = 0.94
+	env.adjustment_brightness = 0.98
 	we.environment = env
 	add_child(we)
 
 
 func _build_lights() -> void:
-	# 低角度暖金秋日午后主太阳光（拉出修长锐利立体阴影，不过曝）
+	# 降饱和冷秋暮微暖白主阳光（清晰长影，不发黄发刺）
 	_sun = DirectionalLight3D.new()
-	_sun.light_color = Color("#ffdfb0")
-	_sun.light_energy = 1.85
+	_sun.light_color = Color("#e2e4e0")
+	_sun.light_energy = 1.78
 	_sun.shadow_enabled = true
 	_sun.shadow_blur = 0.90
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -72,10 +74,10 @@ func _build_lights() -> void:
 	_sun.directional_shadow_fade_start = 0.85
 	_sun.rotation_degrees = Vector3(-30.0, -42.0, 0.0)
 	add_child(_sun)
-	# 冷蓝天光侧向补光（形成经典冷暖明暗对比，阴影通透不死黑）
+	# 冷灰青天光侧向补光（拉出战争片冷峻阴影层次）
 	var fill: DirectionalLight3D = DirectionalLight3D.new()
-	fill.light_color = Color(0.50, 0.68, 0.92)
-	fill.light_energy = 0.36
+	fill.light_color = Color("#6f8296")
+	fill.light_energy = 0.42
 	fill.rotation_degrees = Vector3(-52.0, 138.0, 0.0)
 	add_child(fill)
 
