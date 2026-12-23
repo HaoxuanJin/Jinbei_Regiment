@@ -1,0 +1,108 @@
+{
+	"schema_version": "1.0",
+	"default_model": "v3.0-20250812",
+	"default_face_limit": 12000,
+	"style_suffix": "hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
+	"assets": [
+		{
+			"slug": "eighth_route_infantry",
+			"display_name": "八路军步兵连",
+			"category": "unit_player",
+			"replaces": ["inf_company"],
+			"target_height_m": 0.62,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 Eighth Route Army Chinese infantry soldier advancing with bolt-action rifle and fixed bayonet, faded slate grey-blue cotton uniform, octagonal peaked cap, cloth puttees, canvas ammunition bandolier, dynamic forward march pose"
+		},
+		{
+			"slug": "dadao_assault",
+			"display_name": "大刀突击连",
+			"category": "unit_player",
+			"replaces": ["sword_company"],
+			"target_height_m": 0.65,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 WWII Chinese Eighth Route Army assault soldier charging forward, raising a broad heavy Chinese dadao machete sword overhead, faded grey-blue cotton uniform, octagonal cap, wooden stick grenades tucked in waist belt, fierce dynamic charge pose"
+		},
+		{
+			"slug": "hmg_team",
+			"display_name": "重机枪排",
+			"category": "unit_player",
+			"replaces": ["mg_platoon"],
+			"target_height_m": 0.50,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "WWII Type 24 Maxim water-cooled heavy machine gun mounted on low tripod with curved steel gun shield, weathered dark metal barrel jacket, cloth ammo belt feeding from wooden ammunition box beside tripod, compact military gun emplacement"
+		},
+		{
+			"slug": "jp_infantry_squad",
+			"display_name": "日军步兵分队",
+			"category": "unit_enemy",
+			"replaces": ["jp_escort_squad", "jp_motor_squad"],
+			"target_height_m": 0.62,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 Imperial Japanese Army infantry soldier aiming Arisaka bolt-action rifle forward, khaki mustard-tan wool uniform, Type 90 steel helmet, leather cartridge pouches, canvas pack, cloth puttees, advancing firing stance"
+		},
+		{
+			"slug": "jp_supply_truck",
+			"display_name": "日军九四式军用卡车",
+			"category": "unit_enemy",
+			"replaces": ["jp_truck_gun", "jp_truck_supply"],
+			"target_height_m": 0.65,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 WWII Japanese Type 94 six-wheeled military cargo truck, weathered olive-brown steel cab, round headlights, ribbed olive-drab canvas-covered rear cargo bed, chunky rubber tires, stout compact wargame vehicle proportions"
+		},
+		{
+			"slug": "jp_sidecar_moto",
+			"display_name": "日军九七式边三轮摩托",
+			"category": "unit_enemy",
+			"replaces": ["jp_sidecar"],
+			"target_height_m": 0.48,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 WWII Japanese Type 97 military motorcycle with sidecar and mounted light machine gun on the sidecar nose, dark olive-brown painted fenders, spoked wheels, spare tire on rear, compact tabletop vehicle"
+		},
+		{
+			"slug": "type92_infantry_gun",
+			"display_name": "九二式步兵炮",
+			"category": "asset_heavy",
+			"replaces": ["type92_gun"],
+			"target_height_m": 0.42,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 10000,
+			"prompt": "WWII Japanese Type 92 70mm battalion infantry gun howitzer, short stubby gun barrel, angled steel gun shield, two large spoked steel-rimmed wheels, split-trail legs resting flat on ground, weathered olive-grey painted steel"
+		},
+		{
+			"slug": "jp_brick_blockhouse",
+			"display_name": "日军砖石炮楼",
+			"category": "terrain",
+			"replaces": ["B"],
+			"target_height_m": 1.35,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 14000,
+			"prompt": "1939 North China WWII Japanese two-story fortified grey brick pillbox blockhouse tower, thick battered stone-brick walls, narrow horizontal rifle embrasure loopholes, timber-framed observation turret on top with small hipped grey tile roof"
+		},
+		{
+			"slug": "supply_ammo_crate",
+			"display_name": "粮秣弹药箱垛",
+			"category": "asset_heavy",
+			"replaces": ["supply_crate"],
+			"target_height_m": 0.34,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 8000,
+			"prompt": "compact stack of WWII military wooden ammunition crates and burlap grain sacks lashed together with hemp rope, weathered pine planks with dark iron corner brackets and hinges, battlefield supply cache"
+		},
+		{
+			"slug": "loess_village_house",
+			"display_name": "晋北土坯村院",
+			"category": "terrain",
+			"replaces": ["V"],
+			"target_height_m": 0.72,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 North China Shanxi loess plateau adobe farmhouse courtyard, thick rammed-earth ochre mud walls, arched wooden doorway, low enclosing courtyard wall, weathered grey clay tile sloped roof, rural village compound"
+		}
+	]
+}
