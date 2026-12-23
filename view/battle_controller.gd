@@ -59,18 +59,40 @@ func _ready() -> void:
 	start_battle(seed_value, start_in_deployment)
 
 
+func _exit_tree() -> void:
+	if ViewSettings.changed.is_connected(_on_settings_changed):
+		ViewSettings.changed.disconnect(_on_settings_changed)
+
+
 func _process(_delta: float) -> void:
 	if cam_rig != null:
 		cam_rig.input_enabled = not _is_modal_open()
+	if hud != null and board != null and get_viewport() != null:
+		var hov_ctrl: Control = get_viewport().gui_get_hovered_control()
+		if hov_ctrl != null and hover_hex != Vector2i(-999, -999):
+			hover_hex = Vector2i(-999, -999)
+			board.set_hover(hover_hex, false)
+			board.hide_lock_reticle()
+			board.clear_highlights("path")
+			if not _is_hover_tooltip_control(hov_ctrl):
+				hud.hide_hover_bubble()
 	if sim != null and hud != null and cam_rig != null:
 		if hud.plate_layer != null:
 			hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
 
 
+func _is_hover_tooltip_control(c: Control) -> bool:
+	if c == null or hud == null:
+		return false
+	return (hud.order_bar != null and (c == hud.order_bar or hud.order_bar.is_ancestor_of(c))) \
+		or (hud.unit_tabs != null and (c == hud.unit_tabs or hud.unit_tabs.is_ancestor_of(c)))
+
+
 func _is_modal_open() -> bool:
 	if hud == null:
 		return false
-	return (hud.settings_modal != null and hud.settings_modal.visible) \
+	return (hud.briefing_modal != null and hud.briefing_modal.visible) \
+		or (hud.settings_modal != null and hud.settings_modal.visible) \
 		or (hud.settlement != null and hud.settlement.visible) \
 		or (hud._withdraw_dialog != null and hud._withdraw_dialog.visible)
 
@@ -115,6 +137,11 @@ func _build_scene_nodes() -> void:
 	hud.attack_confirmed.connect(_on_attack_confirmed)
 	hud.attack_cancelled.connect(_on_attack_cancelled)
 	hud.skip_pressed.connect(_on_skip_pressed)
+	hud.briefing_pressed.connect(func() -> void:
+		if sim != null and hud.briefing_modal != null:
+			hud.hide_hover_bubble()
+			hud.briefing_modal.show_briefing(level_data, sim.get_state())
+	)
 	hud.restart_pressed.connect(func() -> void: start_battle(seed_value + 1, true))
 	hud.title_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
 
@@ -159,7 +186,11 @@ func start_battle(p_seed: int, in_deploy: bool = true) -> void:
 	hud.push_log("[color=#f2bf52]【作战开始】%s[/color]" % str(level_data.get("name", "")))
 	if state.phase == &"deployment":
 		hud.show_banner("战前部署 · 布置北侧伏击阵地", ViewSettings.COL_GOLD, 1.8)
+		if hud.briefing_modal != null:
+			hud.briefing_modal.show_briefing(level_data, state)
 	else:
+		if hud.briefing_modal != null:
+			hud.briefing_modal.visible = false
 		hud.show_banner("第 1 回合 · 我方伏击行动", ViewSettings.COL_GOLD, 1.6)
 	var pids: Array[StringName] = sim.get_unit_ids(&"player")
 	if not pids.is_empty():
@@ -335,6 +366,40 @@ func _remove_drag_line(aid: StringName) -> void:
 
 # ------------------------------------------------------------ 输入、快捷键与拾取
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo and ke.physical_keycode == KEY_ESCAPE:
+			handle_escape()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+
+
+func handle_escape() -> void:
+	if hud == null:
+		return
+	if hud.briefing_modal != null and hud.briefing_modal.visible:
+		hud.briefing_modal.close_modal()
+		return
+	if hud.settings_modal != null and hud.settings_modal.visible:
+		hud.settings_modal.close_modal()
+		return
+	if hud.settlement != null and hud.settlement.visible:
+		return
+	if hud._withdraw_dialog != null and hud._withdraw_dialog.visible:
+		hud._withdraw_dialog.hide()
+		return
+	if busy:
+		return
+	if pending_target != &"" or inspected_enemy != &"" or (active_order != &"" and active_order != &"move"):
+		_on_cancel_action()
+		return
+	# 无待取消的瞄准/指令时：ESC 立刻呼出暂停/设置菜单
+	Sfx.play(&"ui_mech_click")
+	hud.hide_hover_bubble()
+	hud.settings_modal.visible = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_modal_open():
 		return
@@ -344,7 +409,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if busy:
 		return
 	if event.is_action_pressed(&"cancel"):
-		_on_cancel_action()
+		handle_escape()
 		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event
@@ -379,6 +444,15 @@ func _unhandled_input(event: InputEvent) -> void:
 						get_viewport().set_input_as_handled()
 						return
 	if event is InputEventMouseMotion:
+		if get_viewport() != null and get_viewport().gui_get_hovered_control() != null:
+			if hover_hex != Vector2i(-999, -999):
+				hover_hex = Vector2i(-999, -999)
+				board.set_hover(hover_hex, false)
+				board.hide_lock_reticle()
+				board.clear_highlights("path")
+			if not _is_hover_tooltip_control(get_viewport().gui_get_hovered_control()):
+				hud.hide_hover_bubble()
+			return
 		var picked: Dictionary = _pick_under_mouse()
 		var h: Vector2i = picked.get("hex", Vector2i(-999, -999))
 		if h != hover_hex:

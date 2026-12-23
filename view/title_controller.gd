@@ -20,6 +20,11 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _exit_tree() -> void:
+	if ViewSettings.changed.is_connected(_on_settings_changed):
+		ViewSettings.changed.disconnect(_on_settings_changed)
+
+
 func _on_settings_changed() -> void:
 	Sfx.sync_volume()
 

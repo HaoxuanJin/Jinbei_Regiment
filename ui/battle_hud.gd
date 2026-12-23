@@ -24,6 +24,7 @@ signal attack_confirmed
 signal attack_cancelled
 signal skip_pressed
 signal settings_pressed
+signal briefing_pressed
 signal restart_pressed
 signal title_pressed
 
@@ -73,6 +74,8 @@ var btn_deploy_rot: Button
 var btn_withdraw: Button
 var btn_speed: Button
 var btn_skip: Button
+var btn_briefing: Button
+var briefing_modal: BriefingModal
 var settings_modal: SettingsModal
 var settlement: SettlementOverlay
 var _withdraw_dialog: ConfirmationDialog
@@ -99,8 +102,15 @@ func _ready() -> void:
 	_build_right_preview_and_drawer(root)
 	_build_hover_bubble(root)
 	_build_banner(root)
+	briefing_modal = BriefingModal.new()
+	briefing_modal.visible = false
+	root.add_child(briefing_modal)
 	settings_modal = SettingsModal.new()
+	settings_modal.show_battle_actions = true
 	settings_modal.visible = false
+	settings_modal.restart_requested.connect(func() -> void: restart_pressed.emit())
+	settings_modal.title_requested.connect(func() -> void: title_pressed.emit())
+	settings_modal.quit_requested.connect(func() -> void: get_tree().quit())
 	root.add_child(settings_modal)
 	settlement = SettlementOverlay.new()
 	settlement.restart_requested.connect(func() -> void: restart_pressed.emit())
@@ -115,6 +125,11 @@ func _ready() -> void:
 	root.add_child(_withdraw_dialog)
 	if not ViewSettings.changed.is_connected(_on_view_settings_changed):
 		ViewSettings.changed.connect(_on_view_settings_changed)
+
+
+func _exit_tree() -> void:
+	if ViewSettings.changed.is_connected(_on_view_settings_changed):
+		ViewSettings.changed.disconnect(_on_view_settings_changed)
 
 
 func _on_view_settings_changed() -> void:
@@ -183,19 +198,31 @@ func _build_top_left_objectives(root: Control) -> void:
 	ob_sb.content_margin_top = 5
 	ob_sb.content_margin_bottom = 5
 	obj_panel.add_theme_stylebox_override("panel", ob_sb)
-	obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	obj_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	vb.add_child(obj_panel)
 	var ovb: VBoxContainer = VBoxContainer.new()
 	ovb.add_theme_constant_override("separation", 2)
-	ovb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	obj_panel.add_child(ovb)
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	ovb.add_child(hdr_row)
 	var hdr: Label = Label.new()
 	hdr.text = "作战目标"
+	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_theme_font_size_override("font_size", 12)
 	hdr.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD)
 	hdr.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	hdr.add_theme_constant_override("outline_size", 3)
-	ovb.add_child(hdr)
+	hdr_row.add_child(hdr)
+	btn_briefing = Button.new()
+	btn_briefing.text = "简报"
+	btn_briefing.custom_minimum_size = Vector2(46, 20)
+	btn_briefing.add_theme_font_size_override("font_size", 11)
+	btn_briefing.pressed.connect(func() -> void:
+		Sfx.play(&"ui_mech_click")
+		briefing_pressed.emit()
+	)
+	hdr_row.add_child(btn_briefing)
 	obj_box = VBoxContainer.new()
 	obj_box.add_theme_constant_override("separation", 2)
 	obj_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -218,7 +245,7 @@ func _build_top_right_turn_cluster(root: Control) -> void:
 	tr.offset_top = 10
 	tr.offset_bottom = 148
 	tr.add_theme_constant_override("separation", 6)
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(tr)
 	# 1) 暗铁剩余回合框
 	var turn_box: PanelContainer = PanelContainer.new()

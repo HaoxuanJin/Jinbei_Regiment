@@ -190,6 +190,25 @@ func _test_battle_controller_replay() -> void:
 	_chk(bc.hud.settlement.visible and bc._is_modal_open(), "settlement modal open detected")
 	bc._process(0.016)
 	_chk(not bc.cam_rig.input_enabled, "camera input disabled while modal open")
+	bc.hud.settlement.visible = false
+
+	# 5) M2.8 试玩反馈 4 项回归：开局简报弹窗 / ESC 开关设置菜单 / 保存并返回恢复控制 / 返回主标题信号
+	bc.start_battle(4242, true)
+	_chk(bc.hud.briefing_modal != null and bc.hud.briefing_modal.visible, "start_battle(deploy) auto-opens BriefingModal")
+	_chk(bc._is_modal_open(), "BriefingModal counted as open modal")
+	bc.handle_escape()
+	_chk(not bc.hud.briefing_modal.visible, "ESC closes BriefingModal")
+	bc.handle_escape()
+	_chk(bc.hud.settings_modal.visible and bc._is_modal_open(), "ESC opens SettingsModal when idle")
+	bc._process(0.016)
+	_chk(not bc.cam_rig.input_enabled, "camera disabled while SettingsModal open")
+	bc.hud.settings_modal._on_save()
+	_chk(not bc.hud.settings_modal.visible, "SettingsModal save closes modal")
+	bc._process(0.016)
+	_chk(bc.cam_rig.input_enabled, "camera restored after SettingsModal save")
+	_chk(bc.hud.settings_modal.show_battle_actions, "SettingsModal enables battle actions in battle")
+	_chk(bc.hud.settings_modal.title_requested.get_connections().size() >= 1, "SettingsModal title_requested connected to BattleHUD")
+	_chk(bc.hud.settings_modal.restart_requested.get_connections().size() >= 1, "SettingsModal restart_requested connected to BattleHUD")
 
 	remove_child(bc)
 	bc.free()
