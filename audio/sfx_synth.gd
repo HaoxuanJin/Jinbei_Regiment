@@ -527,3 +527,88 @@ static func dig() -> PackedFloat32Array:
 			b[scrape_st + i] += bp * sin(PI * u) * 0.75
 	fade_edges(b, 0.003)
 	return normalize(b, 0.7)
+
+
+## —— M2.5 新增：开篇秋风 / 电报滴答 / 俘虏情报 / 开战哨音 ——
+
+static func intro_wind() -> PackedFloat32Array:
+	# 晋西北秋冬荒原低沉呼啸风声（两层低通+慢速共振扫频）
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2501
+	var dur: float = 2.8
+	var b: PackedFloat32Array = _buf(dur)
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	var howl_lp: float = 0.0
+	var phase: float = 0.0
+	for i: int in range(b.size()):
+		var t: float = float(i) / RATE
+		var x: float = rng.randf() * 2.0 - 1.0
+		var swell: float = 0.55 + 0.45 * sin(TAU_F * 0.35 * t - 0.7)
+		var fc: float = lerpf(180.0, 520.0, swell)
+		var a: float = _lp_coef(fc)
+		lp1 += a * (x - lp1)
+		lp2 += a * (lp1 - lp2)
+		var hf: float = lerpf(260.0, 410.0, swell)
+		phase += TAU_F * hf / RATE
+		howl_lp += _lp_coef(900.0) * (x - howl_lp)
+		var howl: float = sin(phase) * (0.18 + 0.12 * absf(howl_lp)) * swell
+		var env: float = minf(t / 0.45, 1.0) * minf((dur - t) / 0.55, 1.0)
+		b[i] = (lp2 * 3.8 + howl * 0.45) * env
+	fade_edges(b, 0.02)
+	return normalize(b, 0.55)
+
+
+static func telegraph() -> PackedFloat32Array:
+	# 军用电台莫尔斯电报滴答声（780 Hz 短长组合）
+	var b: PackedFloat32Array = _buf(1.25)
+	var pulses: Array = [
+		[0.02, 0.06], [0.12, 0.06], [0.22, 0.17],
+		[0.46, 0.06], [0.56, 0.17], [0.78, 0.06], [0.88, 0.06], [0.98, 0.17],
+	]
+	for pv: Variant in pulses:
+		var st: int = _len(float((pv as Array)[0]))
+		var dur: float = float((pv as Array)[1])
+		var n: int = mini(b.size() - st, _len(dur))
+		for i: int in range(n):
+			var t: float = float(i) / RATE
+			var env: float = minf(t / 0.004, 1.0) * minf((dur - t) / 0.006, 1.0)
+			var s: float = sin(TAU_F * 780.0 * t) + 0.12 * sin(TAU_F * 1560.0 * t)
+			b[st + i] += s * env * 0.85
+	fade_edges(b, 0.002)
+	return normalize(b, 0.52)
+
+
+static func pow_capture() -> PackedFloat32Array:
+	# 俘虏审讯情报获取：清脆电报提示两音 + 低沉确认共鸣
+	var b: PackedFloat32Array = _buf(0.72)
+	_chime(b, 0, 587.33, 0.75, 0.14)
+	_chime(b, _len(0.11), 880.0, 0.9, 0.24)
+	_chime(b, _len(0.24), 1174.66, 0.65, 0.26)
+	fade_edges(b, 0.002)
+	return normalize(b, 0.62)
+
+
+static func deploy_start() -> PackedFloat32Array:
+	# 伏击开战：清脆铜哨急促两声（带颤珠调制）
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2504
+	var b: PackedFloat32Array = _buf(0.88)
+	var blasts: Array = [[0.0, 0.22], [0.30, 0.44]]
+	for bv: Variant in blasts:
+		var st: int = _len(float((bv as Array)[0]))
+		var dur: float = float((bv as Array)[1])
+		var n: int = mini(b.size() - st, _len(dur))
+		var phase1: float = 0.0
+		var phase2: float = 0.0
+		for i: int in range(n):
+			var t: float = float(i) / RATE
+			var env: float = minf(t / 0.012, 1.0) * minf((dur - t) / 0.025, 1.0)
+			var trill: float = 0.78 + 0.22 * sin(TAU_F * 34.0 * t)
+			phase1 += TAU_F * 2420.0 * (1.0 + 0.015 * sin(TAU_F * 34.0 * t)) / RATE
+			phase2 += TAU_F * 2760.0 / RATE
+			var breath: float = (rng.randf() * 2.0 - 1.0) * 0.14
+			b[st + i] += ((sin(phase1) * 0.75 + sin(phase2) * 0.45) * trill + breath) * env
+	add_echo(b, 0.12, 0.22)
+	fade_edges(b, 0.002)
+	return normalize(b, 0.65)

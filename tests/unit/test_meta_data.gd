@@ -121,3 +121,35 @@ func test_m1_5_data_contracts() -> void:
 			assert_true(f >= 0 and f <= 5, "朝向应在 0..5: " + eid)
 			checked_facing += 1
 	assert_eq(checked_facing, 4, "车队 3 车与炮楼均应配置初始朝向")
+
+
+func test_m2_5_steps_and_stragglers_contracts() -> void:
+	var units: Dictionary = _load_dict("res://data/units.json")
+	var orders_doc: Dictionary = _load_dict("res://data/orders.json")
+	var lvl: Dictionary = _load_dict("res://data/levels/l01_convoy_ambush.json")
+	var roster: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/roster_default.json")) as Array
+
+	# 全部单位模板与默认编制均有 steps 步数队列
+	for k: Variant in units.keys():
+		var u: Dictionary = units[k] as Dictionary
+		var steps: Variant = u.get("steps", [])
+		assert_true(steps is Array and (steps as Array).size() >= 2, "模板应有 >=2 步数: " + str(k))
+	assert_eq(roster.size(), 4, "默认编制 4 支部队")
+	assert_eq((roster[0] as Dictionary).get("steps", []), ["inf", "inf", "mg", "inf", "inf"])
+	assert_eq((roster[1] as Dictionary).get("steps", []), ["inf", "inf", "eng", "inf", "inf"])
+	assert_eq((roster[2] as Dictionary).get("steps", []), ["inf", "inf", "sword", "inf", "sword"])
+	assert_eq((roster[3] as Dictionary).get("steps", []), ["mg", "inf", "mortar", "inf"])
+
+	# orders.json 特种步数锁、步数战力权重、溃军参数与工兵爆破炮楼
+	assert_has(orders_doc, "step_weights", "应有 step_weights")
+	assert_has(orders_doc, "stragglers", "应有 stragglers 配置")
+	var orders: Dictionary = orders_doc.get("orders", {}) as Dictionary
+	assert_eq(str((orders["mg_suppress"] as Dictionary).get("requires_active_step", "")), "mg")
+	assert_eq(str((orders["sabotage_road"] as Dictionary).get("requires_active_step", "")), "eng")
+	assert_eq(str((orders["grenadier"] as Dictionary).get("requires_active_step", "")), "mortar")
+	var mods: Dictionary = orders_doc.get("modifiers", {}) as Dictionary
+	assert_eq(int((mods["eng_vs_blockhouse"] as Dictionary).get("value", 0)), 3, "工兵爆破炮楼 +3")
+
+	# 战前部署区 7~8 格
+	var deploy: Array = lvl.get("player_deploy", []) as Array
+	assert_ge(float(deploy.size()), 7.0, "player_deploy 应至少 7 格")

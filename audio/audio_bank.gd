@@ -20,6 +20,7 @@ const IDS: Array[StringName] = [
 	&"alert", &"reinforcement_warning", &"turn_start",
 	&"ui_click", &"ui_select",
 	&"overwatch_set", &"shatter", &"dig",
+	&"intro_wind", &"telegraph", &"pow_capture", &"deploy_start",
 ]
 
 ## 各音效基础音量（dB）
@@ -31,6 +32,7 @@ const BASE_DB: Dictionary = {
 	&"alert": -6.0, &"reinforcement_warning": -5.0, &"turn_start": -8.0,
 	&"ui_click": -12.0, &"ui_select": -10.0,
 	&"overwatch_set": -5.0, &"shatter": -2.0, &"dig": -5.0,
+	&"intro_wind": -7.0, &"telegraph": -8.0, &"pow_capture": -5.0, &"deploy_start": -5.0,
 }
 
 ## 枪声类每次播放随机微调音高，避免机械重复
@@ -149,6 +151,12 @@ static func event_sound(ev: Dictionary) -> StringName:
 			return &"loot_pickup"
 		"move_undone":
 			return &"ui_click"
+		"pow_captured":
+			return &"pow_capture"
+		"straggler_rallied":
+			return &"loot_pickup"
+		"battle_started":
+			return &"deploy_start"
 		"drag_started":
 			return &"drag_attach"
 		"drag_stopped":
@@ -230,6 +238,10 @@ static func synth(id: StringName) -> PackedFloat32Array:
 		&"overwatch_set": return SfxSynth.overwatch_set()
 		&"shatter": return SfxSynth.shatter()
 		&"dig": return SfxSynth.dig()
+		&"intro_wind": return SfxSynth.intro_wind()
+		&"telegraph": return SfxSynth.telegraph()
+		&"pow_capture": return SfxSynth.pow_capture()
+		&"deploy_start": return SfxSynth.deploy_start()
 	return PackedFloat32Array()
 
 

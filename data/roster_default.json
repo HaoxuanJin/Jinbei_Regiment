@@ -1,6 +1,6 @@
 [
-	{"id": "c1_1", "name": "一营一连", "template": "inf_company", "strength": 80, "veterancy": 1, "ammo": 6},
-	{"id": "c1_2", "name": "一营二连", "template": "inf_company", "strength": 75, "veterancy": 0, "ammo": 6},
-	{"id": "sword", "name": "大刀突击连", "template": "sword_company", "strength": 70, "veterancy": 2, "ammo": 4},
-	{"id": "hmg", "name": "重机枪排", "template": "mg_platoon", "strength": 30, "veterancy": 1, "ammo": 8}
+	{"id": "c1_1", "name": "一营一连", "template": "inf_company", "strength": 100, "veterancy": 1, "ammo": 6, "steps": ["inf", "inf", "mg", "inf", "inf"]},
+	{"id": "c1_2", "name": "一营二连", "template": "inf_company", "strength": 100, "veterancy": 0, "ammo": 6, "steps": ["inf", "inf", "eng", "inf", "inf"]},
+	{"id": "sword", "name": "大刀突击连", "template": "sword_company", "strength": 100, "veterancy": 2, "ammo": 4, "steps": ["inf", "inf", "sword", "inf", "sword"]},
+	{"id": "hmg", "name": "团属重火力排", "template": "mg_platoon", "strength": 80, "veterancy": 1, "ammo": 8, "steps": ["mg", "inf", "mortar", "inf"]}
 ]
