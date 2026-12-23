@@ -570,10 +570,11 @@ func preview_attack(unit_id: StringName, order: StringName, target_id: StringNam
 	p.expected_damage_min = p.expected_kills_min * men_per_step
 	p.expected_damage_max = p.expected_kills_max * men_per_step
 	p.expected_suppression = p.expected_suppressions
-	var counter: Dictionary = _calc_counter(u, od, t, p.expected_kills, p.expected_suppressions)
+	var counter: Dictionary = _calc_counter(u, od, t, false)
 	p.expected_counter_kills = int(counter["kills"])
 	p.expected_counter_suppressions = int(counter["suppressions"])
 	p.expected_counter_damage = p.expected_counter_kills * men_per_step
+	p.counter_exempt_reason = str(counter["exempt_reason"])
 	p.bugle_likely = bool(ev["bugle_shock"])
 	p.splash_suppression = int(ev["splash"])
 	var rem_steps: int = maxi(0, t.total_steps() - p.expected_kills)
@@ -1064,7 +1065,7 @@ func _overwatch_watchers_for(mover: UnitState, hex: Vector2i) -> Array[UnitState
 		if not w.overwatch or w.pinned or w.ammo < need_ammo:
 			continue
 		var ord: StringName = _default_ranged_order(w)
-		var rng_max: int = int(get_order_def(ord).get("range", 3))
+		var rng_max: int = int(get_order_def(ord).get("range", 1))
 		var dist: int = HexUtil.distance(w.hex, hex)
 		if dist < 1 or dist > rng_max:
 			continue
@@ -1248,17 +1249,20 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 	if ignores_cover:
 		if is_blockhouse:
 			var mb: Dictionary = _mod_def("melee_vs_blockhouse", -1, "强攻炮楼")
-			out.append({"label": mb["label"], "value": mb["value"]})
+			var mb_v: int = int(mb["value"])
+			out.append({"label": "敌方炮楼工事防御 +%d（我方 %d 偏移）" % [absi(mb_v), mb_v], "value": mb_v})
 	else:
 		var cover: int = st.cover_at(t.hex)
 		if cover != 0:
-			out.append({"label": "%s（%s）" % [str(_mods.get("cover_label", "目标地形掩护")), st.terrain_name(t.hex)], "value": cover})
+			out.append({"label": "敌方地形防御 +%d（%s，我方 %d 偏移）" % [absi(cover), st.terrain_name(t.hex), cover], "value": cover})
 		if t.entrenched:
-			var me: Dictionary = _mod_def("entrenched_cover", -1, "散兵坑掩护")
-			out.append({"label": me["label"], "value": me["value"]})
+			var me: Dictionary = _mod_def("entrenched_cover", -1, "散兵坑防御")
+			var me_v: int = int(me["value"])
+			out.append({"label": "敌方散兵坑防御 +%d（我方 %d 偏移）" % [absi(me_v), me_v], "value": me_v})
 		if st.has_wreck(t.hex):
-			var mw: Dictionary = _mod_def("wreck_cover", -1, "残骸掩体")
-			out.append({"label": mw["label"], "value": mw["value"]})
+			var mw: Dictionary = _mod_def("wreck_cover", -1, "残骸防御")
+			var mw_v: int = int(mw["value"])
+			out.append({"label": "敌方残骸防御 +%d（我方 %d 偏移）" % [absi(mw_v), mw_v], "value": mw_v})
 	# 工兵班对炮楼爆破 +3 偏移
 	if is_blockhouse and u.has_active_step(&"eng"):
 		var meng: Dictionary = _mod_def("eng_vs_blockhouse", 3, "工兵爆破炮楼")
@@ -1374,19 +1378,25 @@ func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, n
 	}
 
 
-func _calc_counter(u: UnitState, od: Dictionary, t: UnitState, kills_dealt: int, supps_dealt: int) -> Dictionary:
+## M2.8 §4 UoC2 双向反击结算：
+## - 所有 has_counter == true 的射程 1 交火均触发反击（按目标交火时有效兵力）；
+## - 仅当警戒拦截、远程火力（has_counter == false）或目标已钉死（active_steps == 0）时免反击。
+func _calc_counter(u: UnitState, od: Dictionary, t: UnitState, is_overwatch: bool) -> Dictionary:
+	if is_overwatch:
+		return {"kills": 0, "suppressions": 0, "exempt_reason": "警戒拦截 · 免反击"}
 	if not bool(od.get("has_counter", false)):
-		return {"kills": 0, "suppressions": 0}
-	var rem_steps: int = maxi(0, t.total_steps() - kills_dealt)
-	if rem_steps <= 0:
-		return {"kills": 0, "suppressions": 0}
-	var rem_active: int = _preview_remaining_active(t, kills_dealt, supps_dealt)
-	if rem_active <= 0:
-		return {"kills": 0, "suppressions": 0}
-	var ratio: float = float(rem_active) / maxf(0.5, u.effective_strength(_step_weights))
-	var ck: int = 2 if ratio >= 1.5 else (1 if ratio >= 0.65 else 0)
-	var cs: int = 1 if ratio >= 0.30 else 0
-	return {"kills": mini(u.total_steps(), ck), "suppressions": cs}
+		return {"kills": 0, "suppressions": 0, "exempt_reason": "远程火力 · 免反击"}
+	if t == null or not t.is_active() or t.pinned or t.active_steps() <= 0:
+		return {"kills": 0, "suppressions": 0, "exempt_reason": "目标已钉死 · 免反击"}
+	var counter_scale: float = float(od.get("counter_scale", 1.0))
+	var atk_eff: float = maxf(0.5, u.effective_strength(_step_weights))
+	var def_engage_power: float = t.effective_strength(_step_weights) * t.def_mult * counter_scale
+	var c_ratio: float = def_engage_power / atk_eff
+	var raw_ck: float = maxf(0.0, (0.75 + 1.0 * (c_ratio - 0.85)) * counter_scale)
+	var raw_cs: float = maxf(0.0, (1.05 + 0.55 * (c_ratio - 0.80)) * counter_scale)
+	var ck: int = mini(u.total_steps(), roundi(raw_ck))
+	var cs: int = mini(3, roundi(raw_cs)) if c_ratio >= 0.25 else 0
+	return {"kills": ck, "suppressions": cs, "exempt_reason": ""}
 
 
 func _cmd_attack(u: UnitState, order: StringName, target_id: StringName) -> String:
@@ -1419,7 +1429,7 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 		for o: UnitState in _state.active_units(t.faction):
 			if o != t and HexUtil.distance(o.hex, t.hex) == 1:
 				splash_list.append({"unit": o.id, "suppression": int(ev["splash"])})
-	var counter: Dictionary = _calc_counter(u, od, t, req_kills, req_supps)
+	var counter: Dictionary = _calc_counter(u, od, t, is_overwatch)
 	var c_kills: int = int(counter["kills"])
 	var c_supps: int = int(counter["suppressions"])
 	var men_per_step: int = int(_rules.get("men_per_step", 20))

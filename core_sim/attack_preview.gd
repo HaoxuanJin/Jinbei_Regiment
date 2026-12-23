@@ -27,6 +27,7 @@ var expected_kills_max: int = 0
 var expected_suppressions: int = 0
 var expected_counter_kills: int = 0
 var expected_counter_suppressions: int = 0
+var counter_exempt_reason: String = ""  # 如 "远程火力 · 免反击" / "目标已钉死 · 免反击" / ""
 
 ## 兼容展示字段（按 1 步 ≈ 20 人映射）
 var expected_damage_min: int = 0
@@ -57,6 +58,7 @@ func to_dict() -> Dictionary:
 		"expected_kills": expected_kills, "expected_kills_min": expected_kills_min,
 		"expected_kills_max": expected_kills_max, "expected_suppressions": expected_suppressions,
 		"expected_counter_kills": expected_counter_kills, "expected_counter_suppressions": expected_counter_suppressions,
+		"counter_exempt_reason": counter_exempt_reason,
 		"expected_damage_min": expected_damage_min, "expected_damage_max": expected_damage_max,
 		"expected_damage": expected_damage, "expected_suppression": expected_suppression,
 		"expected_counter_damage": expected_counter_damage,

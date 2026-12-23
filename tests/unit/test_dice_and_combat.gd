@@ -24,16 +24,19 @@ func test_uoc2_effective_strength_and_shifts() -> void:
 	ctx.units.append(UnitLoadout.make("p2", "大刀连", "sword_company", 100, 0, 4, {}, ["inf", "inf", "sword", "inf", "sword"]))
 	var sim: BattleSim = BattleSim.create(lv, ctx, 7, false)
 	sim.auto_write_report = false
-	# p1 步数 [inf, inf, mg, inf, inf] => 4*1.0 + 1.35 = 5.35
-	var prev: AttackPreview = sim.preview_attack(&"p1", &"volley", &"e1")
-	assert_true(prev.valid, "volley valid")
-	assert_eq(prev.total_shifts, 2, "expected shift sum +2, got %s" % str(prev.shifts))
+	# p1 在高地 (2,1) 距 e1 (4,2)=2：使用射程 2 的 mg_suppress（掩护 -1, 高地 +1, p2 夹击 +1, 老兵 +1, 远距离 -1 => total_shifts = +1）
+	var prev: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
+	assert_true(prev.valid, "mg_suppress valid at dist 2")
+	assert_eq(prev.total_shifts, 1, "expected shift sum +1, got %s" % str(prev.shifts))
 	assert_near(prev.atk_effective, 5.35, 1e-4, "unsuppressed atk_effective == 5.35")
 	assert_ge(float(prev.expected_kills_max), float(prev.expected_kills_min), "max >= min")
+	# 射程 1 的 volley 在距离 2 不可用
+	var prev_far: AttackPreview = sim.preview_attack(&"p1", &"volley", &"e1")
+	assert_false(prev_far.valid, "volley (range 1) invalid at dist 2")
 
 	# 压制最右侧 2 个 inf 步数 -> 有效兵力 5.35 - 2.0 = 3.35
 	sim.get_unit(&"p1").apply_step_suppressions(2)
-	var prev_sup: AttackPreview = sim.preview_attack(&"p1", &"volley", &"e1")
+	var prev_sup: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
 	assert_near(prev_sup.atk_effective, 3.35, 1e-4, "2 inf suppressed -> 3.35 effective strength")
 
 	# p2 在暗沟 (3,1) 相邻 e1 (4,2)，未开火+隐蔽 => 伏击 +2，大刀连白刃 +2 => +4
@@ -158,3 +161,72 @@ func test_commander_special_supp_recovery_bonus() -> void:
 	# 基础恢复 1 + steady 1 = 2 -> 剩 3 步压制
 	assert_eq(u.suppressed_steps(), 3, "steady +1 recovery -> 3 suppressed remaining")
 	assert_false(u.pinned, "unpinned")
+
+
+func test_m28_range12_two_way_counter_and_positive_defense_labels() -> void:
+	var rows: Array = [
+		"LLLLLLLL",
+		"LLLLLLLL",
+		"LLVLLLLL",
+		"LLLLLLLL",
+		"LLLLLLLL",
+		"LLLLLLLL",
+	]
+	var lv: Dictionary = LevelLoader.fixture_with_defaults({
+		"width": 8, "height": 6, "terrain": rows,
+		"player_deploy": [[1, 2], [0, 2]],
+		"extraction": [[0, 0]],
+		"enemies": [{"id": "e1", "template": "jp_escort_squad", "at": [2, 2], "role": "escort"}],
+		"convoy_route": [], "loot": [],
+	})
+	var ctx: BaseSupportContext = BaseSupportContext.new()
+	ctx.units.append(UnitLoadout.make("sw", "大刀连", "sword_company", 100, 0, 4, {}, ["inf", "inf", "sword", "inf", "sword"]))
+	ctx.units.append(UnitLoadout.make("hmg", "重火力排", "mg_platoon", 80, 0, 8, {}, ["mg", "inf", "mortar", "inf"]))
+	var sim: BattleSim = BattleSim.create(lv, ctx, 28, false)
+	sim.auto_write_report = false
+	var sw: UnitState = sim.get_unit(&"sw")
+	var e1: UnitState = sim.get_unit(&"e1")
+
+	# 1) 射程校验：常规 1 格、远程 2 格
+	assert_eq(int(sim.get_order_def(&"volley")["range"]), 1, "volley range == 1")
+	assert_eq(int(sim.get_order_def(&"feint")["range"]), 1, "feint range == 1")
+	assert_eq(int(sim.get_order_def(&"ambush")["range"]), 1, "ambush range == 1")
+	assert_eq(int(sim.get_order_def(&"melee")["range"]), 1, "melee range == 1")
+	assert_eq(int(sim.get_order_def(&"mg_suppress")["range"]), 2, "mg_suppress range == 2")
+	assert_eq(int(sim.get_order_def(&"grenadier")["range"]), 2, "grenadier range == 2")
+
+	# 2) 正向防御文案校验：目标在 V（防御 +2）
+	var pv_v: AttackPreview = sim.preview_attack(&"sw", &"volley", &"e1")
+	var has_pos_def_label: bool = false
+	for sh: Dictionary in pv_v.shifts:
+		if str(sh["label"]).contains("敌方地形防御 +2"):
+			has_pos_def_label = true
+	assert_true(has_pos_def_label, "shift label uses positive defense '+2'")
+
+	# 3) 2 格远程机枪/迫击炮免反击
+	var pv_mg: AttackPreview = sim.preview_attack(&"hmg", &"mg_suppress", &"e1")
+	assert_true(pv_mg.valid, "mg_suppress valid at dist 2")
+	assert_eq(pv_mg.expected_counter_kills, 0, "range 2 mg_suppress 0 counter kills")
+	assert_eq(pv_mg.expected_counter_suppressions, 0, "range 2 mg_suppress 0 counter supps")
+	assert_true(pv_mg.counter_exempt_reason.contains("免反击"), "range 2 shows exempt reason")
+	var pv_gr: AttackPreview = sim.preview_attack(&"hmg", &"grenadier", &"e1")
+	assert_true(pv_gr.valid, "grenadier valid at dist 2")
+	assert_eq(pv_gr.expected_counter_kills, 0, "range 2 grenadier 0 counter kills")
+
+	# 4) 1 格齐射/白刃硬冲满编未压制敌军必须承受反击（kills + supps > 0）
+	var pv_melee: AttackPreview = sim.preview_attack(&"sw", &"melee", &"e1")
+	assert_eq(pv_melee.counter_exempt_reason, "", "melee vs active enemy not exempt")
+	assert_gt(float(pv_melee.expected_counter_kills + pv_melee.expected_counter_suppressions), 0.0, "melee vs full enemy expects counter")
+	var sw_steps_before: int = sw.total_steps()
+	var sw_active_before: int = sw.active_steps()
+	sim.execute({"type": "attack", "unit": &"sw", "order": &"melee", "target": &"e1"})
+	assert_true(sw.total_steps() < sw_steps_before or sw.active_steps() < sw_active_before, "attacker actually suffered counter damage/suppression")
+
+	# 5) 敌军被钉死后，1 格交火免反击
+	if e1.is_active():
+		e1.apply_step_suppressions(e1.active_steps())
+		assert_true(e1.pinned, "e1 pinned")
+		var pv_pinned: AttackPreview = sim.preview_attack(&"sw", &"volley", &"e1")
+		assert_eq(pv_pinned.expected_counter_kills, 0, "pinned target 0 counter kills")
+		assert_eq(pv_pinned.expected_counter_suppressions, 0, "pinned target 0 counter supps")
+		assert_true(pv_pinned.counter_exempt_reason.contains("钉死"), "pinned target exempt reason")

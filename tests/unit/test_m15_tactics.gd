@@ -37,7 +37,8 @@ func test_overwatch_intercept_and_feint_break() -> void:
 	assert_true(fired, "overwatch fired on moving enemy")
 	assert_false(sim.get_unit(&"p1").overwatch, "overwatch consumed after firing")
 
-	# 佯攻可打断敌方警戒
+	# 佯攻可打断敌方警戒（M2.8 feint 射程为 1，先把敌军放到相邻格 (3,2)）
+	sim.get_unit(&"e1").hex = HexUtil.offset_to_axial(Vector2i(3, 2))
 	sim.get_unit(&"e1").overwatch = true
 	var brk_evs: Array[Dictionary] = sim.execute({"type": "attack", "unit": &"p1", "order": &"feint", "target": &"e1"})
 	var broken: bool = false
@@ -148,10 +149,12 @@ func test_undo_move_and_range_threat_queries() -> void:
 	assert_eq(u.hex, start_hex, "hex restored")
 	assert_near(u.ap, start_ap, 1e-5, "ap restored")
 	assert_false(sim.can_undo_move(), "cannot undo twice")
-	# 射程与敌方火力网查询
+	# 射程与敌方火力网查询（M2.8 volley 射程 1，mg_suppress 射程 2）
 	var rng_info: Dictionary = sim.get_attack_range_info(&"c1_1", &"volley")
-	assert_eq(int(rng_info["range"]), 3, "volley range 3")
+	assert_eq(int(rng_info["range"]), 1, "volley range 1")
 	assert_gt(float((rng_info["in_range_los"] as Array).size()), 0.0, "has hexes in LOS")
+	var rng_mg: Dictionary = sim.get_attack_range_info(&"c1_1", &"mg_suppress")
+	assert_eq(int(rng_mg["range"]), 2, "mg_suppress range 2")
 	var threat: Dictionary = sim.get_enemy_threat_map()
 	assert_gt(float(threat.size()), 0.0, "enemy threat map non-empty")
 
