@@ -187,12 +187,12 @@ func show_preview_vs(order_label: String, att: UnitState, tgt: UnitState, previe
 	if att != null:
 		_att_portrait.texture = UiTheme.get_unit_portrait(att.id, att.template)
 		_att_name.text = Piece.short_name_for(att.name, String(att.template))
-		_att_pips.set_steps(att.steps, att.faction, 13.0)
+		_att_pips.set_steps(att.steps, att.faction, 14.0, true)
 	if tgt != null:
 		_def_tpl = tgt.template
 		_def_badge.queue_redraw()
 		_def_name.text = Piece.short_name_for(tgt.name, String(tgt.template))
-		_def_pips.set_steps(tgt.steps, tgt.faction, 13.0)
+		_def_pips.set_steps(tgt.steps, tgt.faction, 14.0, true)
 	var b_sign: String = "+" if preview.base_odds >= 0.0 else ""
 	var n_sign: String = "+" if preview.net_odds >= 0.0 else ""
 	_power_lb.text = "%s（%.0fAP/%d弹） | 战力 %.1f vs %.1f | 净优势 %s%.1f" % [

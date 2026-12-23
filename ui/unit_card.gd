@@ -138,7 +138,7 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 	_name.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if is_p else Color(0.95, 0.48, 0.40))
 	var cov_s: String = "%d" % cover if cover != 0 else "0"
 	_cover_lb.text = "%s 掩护%s" % [terrain_name, cov_s]
-	_pip_bar.set_steps(u.steps, u.faction, 16.0)
+	_pip_bar.set_steps(u.steps, u.faction, 16.0, true)
 	_ap_cur = u.ap
 	_ap_max = u.effective_max_ap()
 	_ap_bar.queue_redraw()

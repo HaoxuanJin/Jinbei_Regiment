@@ -5,7 +5,8 @@ extends RefCounted
 ## 绘制特种兵牌符号（用于 PipBadgeBar、单位卡、战报）
 static func draw_special_symbol(ci: CanvasItem, rect: Rect2, kind: StringName, col: Color) -> void:
 	var c: Vector2 = rect.get_center()
-	var s: float = minf(rect.size.x, rect.size.y) * 0.34
+	var s: float = minf(rect.size.x, rect.size.y) * 0.45
+	var sw: float = maxf(1.0, s * 0.34)
 	match kind:
 		&"mg":
 			# 锐利矢量 M
@@ -16,25 +17,23 @@ static func draw_special_symbol(ci: CanvasItem, rect: Rect2, kind: StringName, c
 				Vector2(c.x + s * 0.9, c.y - s * 0.85),
 				Vector2(c.x + s * 0.9, c.y + s * 0.85),
 			])
-			ci.draw_polyline(pts, col, maxf(1.6, s * 0.32), true)
+			ci.draw_polyline(pts, col, sw, true)
 		&"mortar":
-			# 实心炮弹圆点 + 外环
-			ci.draw_circle(c, s * 0.72, col)
+			# 实心炮弹圆点
+			ci.draw_circle(c, maxf(1.2, s * 0.68), col)
 		&"sword":
 			# 交叉双大刀（纯矢量，绝不缺字！）
-			var w: float = maxf(1.6, s * 0.30)
-			ci.draw_line(c + Vector2(-s * 0.9, s * 0.85), c + Vector2(s * 0.9, -s * 0.95), col, w, true)
-			ci.draw_line(c + Vector2(s * 0.9, s * 0.85), c + Vector2(-s * 0.9, -s * 0.95), col, w, true)
+			ci.draw_line(c + Vector2(-s * 0.9, s * 0.85), c + Vector2(s * 0.9, -s * 0.92), col, sw, true)
+			ci.draw_line(c + Vector2(s * 0.9, s * 0.85), c + Vector2(-s * 0.9, -s * 0.92), col, sw, true)
 			# 刀锷横挡
-			ci.draw_line(c + Vector2(-s * 0.65, s * 0.25), c + Vector2(-s * 0.20, s * 0.70), col, w * 0.9, true)
-			ci.draw_line(c + Vector2(s * 0.65, s * 0.25), c + Vector2(s * 0.20, s * 0.70), col, w * 0.9, true)
+			ci.draw_line(c + Vector2(-s * 0.65, s * 0.25), c + Vector2(-s * 0.20, s * 0.70), col, maxf(0.9, sw * 0.85), true)
+			ci.draw_line(c + Vector2(s * 0.65, s * 0.25), c + Vector2(s * 0.20, s * 0.70), col, maxf(0.9, sw * 0.85), true)
 		&"eng":
 			# 锐利矢量 E（工兵）
-			var w2: float = maxf(1.5, s * 0.30)
-			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.85), c + Vector2(-s * 0.75, s * 0.85), col, w2, true)
-			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.85), c + Vector2(s * 0.80, -s * 0.85), col, w2, true)
-			ci.draw_line(c + Vector2(-s * 0.75, 0.0), c + Vector2(s * 0.55, 0.0), col, w2, true)
-			ci.draw_line(c + Vector2(-s * 0.75, s * 0.85), c + Vector2(s * 0.80, s * 0.85), col, w2, true)
+			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.85), c + Vector2(-s * 0.75, s * 0.85), col, sw, true)
+			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.85), c + Vector2(s * 0.80, -s * 0.85), col, sw, true)
+			ci.draw_line(c + Vector2(-s * 0.75, 0.0), c + Vector2(s * 0.55, 0.0), col, sw, true)
+			ci.draw_line(c + Vector2(-s * 0.75, s * 0.85), c + Vector2(s * 0.80, s * 0.85), col, sw, true)
 		&"armor", &"vehicle":
 			# 装甲/车队向上人字徽 ^
 			var pts2: PackedVector2Array = PackedVector2Array([
@@ -42,9 +41,9 @@ static func draw_special_symbol(ci: CanvasItem, rect: Rect2, kind: StringName, c
 				Vector2(c.x, c.y - s * 0.65),
 				Vector2(c.x + s * 0.9, c.y + s * 0.45),
 			])
-			ci.draw_polyline(pts2, col, maxf(1.8, s * 0.36), true)
+			ci.draw_polyline(pts2, col, maxf(1.1, sw * 1.1), true)
 		_:
-			ci.draw_circle(c, s * 0.55, col)
+			ci.draw_circle(c, maxf(1.1, s * 0.55), col)
 
 
 ## 绘制技能/工具按钮的纯 2D 矢量图标
