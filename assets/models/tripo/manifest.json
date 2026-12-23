@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "generator": "Tripo 3D OpenAPI v3 (tools/tripo_pipeline.py)",
-  "updated_at": "2026-12-23T02:13:21.601336+00:00",
+  "generator": "Tripo 3D v3 Multiview + Blender 4.2 (tools/tripo_multiview_pipeline.py)",
+  "updated_at": "2026-12-23T08:08:36.834825+00:00",
   "assets": {
     "hmg_team": {
       "slug": "hmg_team",
@@ -15,21 +15,22 @@
       "glb_res_path": "res://assets/models/tripo/hmg_team/hmg_team.glb",
       "relative_glb_path": "hmg_team/hmg_team.glb",
       "preview_file": "hmg_team/preview.webp",
-      "sha256": "c5ba27101c26a83a77f247d53280ed9c21e2bc1ae5d4e20b7cba5167022bd1aa",
-      "byte_size": 5443080,
+      "sha256": "602e80bd4494e0ad6d90acea8b1a84ac9f6d045c1b0023046efb61d73e4856ff",
+      "byte_size": 800128,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "e9dda75b-de9a-42d6-9fe9-6bf3c75112fd",
+      "pipeline": "multiview_blender",
+      "task_id": "a2ac8e74-0585-4d54-845b-b556ca413afa",
       "model": "v3.0-20250812",
       "prompt": "WWII Type 24 Maxim water-cooled heavy machine gun mounted on low tripod with curved steel gun shield, weathered dark metal barrel jacket, cloth ammo belt feeding from wooden ammunition box beside tripod, compact military gun emplacement, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:09:33.969529+00:00"
+      "archived_at": "2026-12-23T08:02:18.088936+00:00"
     },
     "dadao_assault": {
       "slug": "dadao_assault",
@@ -43,21 +44,22 @@
       "glb_res_path": "res://assets/models/tripo/dadao_assault/dadao_assault.glb",
       "relative_glb_path": "dadao_assault/dadao_assault.glb",
       "preview_file": "dadao_assault/preview.webp",
-      "sha256": "c900550ed44b4ec63cba9f98d308df360d0c60ed7e24754cb101a7872e6c2e1a",
-      "byte_size": 4498340,
+      "sha256": "03586ff7602be32f7e997f709e629d9ab60cb26ca2467304b096db61de9917ed",
+      "byte_size": 712540,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "1fc965a2-dcc0-4aad-85a1-eee50e03f064",
+      "pipeline": "multiview_blender",
+      "task_id": "c410aacf-2a03-4545-b85d-7cd3bfee1afe",
       "model": "v3.0-20250812",
       "prompt": "1939 WWII Chinese Eighth Route Army assault soldier charging forward, raising a broad heavy Chinese dadao machete sword overhead, faded grey-blue cotton uniform, octagonal cap, wooden stick grenades tucked in waist belt, fierce dynamic charge pose, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:09:34.136170+00:00"
+      "archived_at": "2026-12-23T08:02:43.376967+00:00"
     },
     "jp_infantry_squad": {
       "slug": "jp_infantry_squad",
@@ -72,21 +74,22 @@
       "glb_res_path": "res://assets/models/tripo/jp_infantry_squad/jp_infantry_squad.glb",
       "relative_glb_path": "jp_infantry_squad/jp_infantry_squad.glb",
       "preview_file": "jp_infantry_squad/preview.webp",
-      "sha256": "74d3d39abb6478147f8684bf738b86de54e82275f7d983a62ee45b25a6dbc62b",
-      "byte_size": 5302604,
+      "sha256": "629bfc509c89b9a79940a82ec09f548a21696f479abe77a570f641bccebbb489",
+      "byte_size": 715372,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "14ea87e4-690b-43fb-9b2d-5ed1fade6d3b",
+      "pipeline": "multiview_blender",
+      "task_id": "fb3c33f8-fcfa-4c27-8730-e4729f517466",
       "model": "v3.0-20250812",
       "prompt": "1939 Imperial Japanese Army infantry soldier aiming Arisaka bolt-action rifle forward, khaki mustard-tan wool uniform, Type 90 steel helmet, leather cartridge pouches, canvas pack, cloth puttees, advancing firing stance, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:09:49.390342+00:00"
+      "archived_at": "2026-12-23T08:04:17.930538+00:00"
     },
     "eighth_route_infantry": {
       "slug": "eighth_route_infantry",
@@ -100,21 +103,22 @@
       "glb_res_path": "res://assets/models/tripo/eighth_route_infantry/eighth_route_infantry.glb",
       "relative_glb_path": "eighth_route_infantry/eighth_route_infantry.glb",
       "preview_file": "eighth_route_infantry/preview.webp",
-      "sha256": "74421e0d4babd8e4bcab2dc005e6c456b088a25fa31e50ae4fb361eb9b5384da",
-      "byte_size": 4792508,
+      "sha256": "2664983de1a1c2dfe9552971ba63ceec028897fd34b01fd0db35588651cb31c4",
+      "byte_size": 706132,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "2d7438e5-6d19-406d-9599-630481bb0398",
+      "pipeline": "multiview_blender",
+      "task_id": "4bc1f7a7-8404-47c9-b639-ac15fce6c6a0",
       "model": "v3.0-20250812",
       "prompt": "1939 Eighth Route Army Chinese infantry soldier advancing with bolt-action rifle and fixed bayonet, faded slate grey-blue cotton uniform, octagonal peaked cap, cloth puttees, canvas ammunition bandolier, dynamic forward march pose, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:09:53.726446+00:00"
+      "archived_at": "2026-12-23T08:02:32.173662+00:00"
     },
     "jp_supply_truck": {
       "slug": "jp_supply_truck",
@@ -129,21 +133,22 @@
       "glb_res_path": "res://assets/models/tripo/jp_supply_truck/jp_supply_truck.glb",
       "relative_glb_path": "jp_supply_truck/jp_supply_truck.glb",
       "preview_file": "jp_supply_truck/preview.webp",
-      "sha256": "a9c8fe8f32c5e9747cd9a5d237f03226e2f19aa62213bcdd651911b2f8f0593f",
-      "byte_size": 5854924,
+      "sha256": "cf644b88a60d49c1fed15f9961c70159435611489462b0f539680457d88f8bbb",
+      "byte_size": 864780,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "e5ca43f3-5118-4934-ab16-c02349697afb",
+      "pipeline": "multiview_blender",
+      "task_id": null,
       "model": "v3.0-20250812",
       "prompt": "1939 WWII Japanese Type 94 six-wheeled military cargo truck, weathered olive-brown steel cab, round headlights, ribbed olive-drab canvas-covered rear cargo bed, chunky rubber tires, stout compact wargame vehicle proportions, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:10:45.975295+00:00"
+      "archived_at": "2026-12-23T07:58:12.996413+00:00"
     },
     "jp_sidecar_moto": {
       "slug": "jp_sidecar_moto",
@@ -157,21 +162,22 @@
       "glb_res_path": "res://assets/models/tripo/jp_sidecar_moto/jp_sidecar_moto.glb",
       "relative_glb_path": "jp_sidecar_moto/jp_sidecar_moto.glb",
       "preview_file": "jp_sidecar_moto/preview.webp",
-      "sha256": "50378979ba07ec1b6d123bf121e19f6f8241421a1dfa54ffe43d95be19a6cb5d",
-      "byte_size": 5139164,
+      "sha256": "0fabbc427353d459c6f917f07c797fa275388f61c5774b24189a185484589d18",
+      "byte_size": 868476,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "5a666ea6-5e2d-4240-a448-badd0a4ea486",
+      "pipeline": "multiview_blender",
+      "task_id": "a77f0d56-4d65-4c4f-8265-af425d6c60cb",
       "model": "v3.0-20250812",
       "prompt": "1939 WWII Japanese Type 97 military motorcycle with sidecar and mounted light machine gun on the sidecar nose, dark olive-brown painted fenders, spoked wheels, spare tire on rear, compact tabletop vehicle, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:10:59.196371+00:00"
+      "archived_at": "2026-12-23T08:08:36.834825+00:00"
     },
     "type92_infantry_gun": {
       "slug": "type92_infantry_gun",
@@ -185,21 +191,22 @@
       "glb_res_path": "res://assets/models/tripo/type92_infantry_gun/type92_infantry_gun.glb",
       "relative_glb_path": "type92_infantry_gun/type92_infantry_gun.glb",
       "preview_file": "type92_infantry_gun/preview.webp",
-      "sha256": "4d13c8691c23884c25e44975c67e5d90182ebe458fad05c610c45ca3ad180026",
-      "byte_size": 4938432,
+      "sha256": "ae32946671b233e8e74a5c72caecebf51e484a685f9b928701dfba2016fb2f5c",
+      "byte_size": 812840,
       "face_limit": 10000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "c96ebc77-9a25-4db9-87a0-8d2856b8c846",
+      "pipeline": "multiview_blender",
+      "task_id": "c75ed825-ff51-4468-a680-416c9ac421ea",
       "model": "v3.0-20250812",
       "prompt": "WWII Japanese Type 92 70mm battalion infantry gun howitzer, short stubby gun barrel, angled steel gun shield, two large spoked steel-rimmed wheels, split-trail legs resting flat on ground, weathered olive-grey painted steel, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:11:09.770344+00:00"
+      "archived_at": "2026-12-23T08:04:25.609586+00:00"
     },
     "jp_brick_blockhouse": {
       "slug": "jp_brick_blockhouse",
@@ -213,21 +220,22 @@
       "glb_res_path": "res://assets/models/tripo/jp_brick_blockhouse/jp_brick_blockhouse.glb",
       "relative_glb_path": "jp_brick_blockhouse/jp_brick_blockhouse.glb",
       "preview_file": "jp_brick_blockhouse/preview.webp",
-      "sha256": "172bcec9fb59c88a4411a30338a32ecbb54cb1ccf5acd09252f8235ab182d899",
-      "byte_size": 6186496,
+      "sha256": "bdadb14d5b75ba5378088dda4b1ff42e4eb935204cb61a55244d9134c9aca89d",
+      "byte_size": 918712,
       "face_limit": 14000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "ec9c2bfc-a3a9-4593-8b71-5b8c37a0e34e",
+      "pipeline": "multiview_blender",
+      "task_id": "92474497-a48a-4962-8aab-ee2c562951ed",
       "model": "v3.0-20250812",
       "prompt": "1939 North China WWII Japanese two-story fortified grey brick pillbox blockhouse tower, thick battered stone-brick walls, narrow horizontal rifle embrasure loopholes, timber-framed observation turret on top with small hipped grey tile roof, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:11:32.957430+00:00"
+      "archived_at": "2026-12-23T08:04:44.268614+00:00"
     },
     "supply_ammo_crate": {
       "slug": "supply_ammo_crate",
@@ -241,21 +249,22 @@
       "glb_res_path": "res://assets/models/tripo/supply_ammo_crate/supply_ammo_crate.glb",
       "relative_glb_path": "supply_ammo_crate/supply_ammo_crate.glb",
       "preview_file": "supply_ammo_crate/preview.webp",
-      "sha256": "757e67fe53032cf7276d4b672ab699f6caf7cf942c900f8a3cddd40c48ae8849",
-      "byte_size": 6307944,
+      "sha256": "ff45a562e280c598c9b85355104472b36779956f741ecb147ce4eefbcb47ecaa",
+      "byte_size": 711360,
       "face_limit": 8000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "f825c6a0-12e8-4cc2-8913-f5fd80e0c7cf",
+      "pipeline": "multiview_blender",
+      "task_id": "9d3162f8-ff34-47ca-bd68-5e1cb97aed57",
       "model": "v3.0-20250812",
       "prompt": "compact stack of WWII military wooden ammunition crates and burlap grain sacks lashed together with hemp rope, weathered pine planks with dark iron corner brackets and hinges, battlefield supply cache, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:11:55.795351+00:00"
+      "archived_at": "2026-12-23T08:06:19.021228+00:00"
     },
     "loess_village_house": {
       "slug": "loess_village_house",
@@ -269,21 +278,22 @@
       "glb_res_path": "res://assets/models/tripo/loess_village_house/loess_village_house.glb",
       "relative_glb_path": "loess_village_house/loess_village_house.glb",
       "preview_file": "loess_village_house/preview.webp",
-      "sha256": "85261199de23743e50fd4db6f4448f4da1e0012b5a4a94208b9583a76642feb2",
-      "byte_size": 5757556,
+      "sha256": "b336c5297e7e3e534e7b32a1f71d77b0d81728808f09a76b2a249363216a4cce",
+      "byte_size": 789788,
       "face_limit": 12000,
       "gltf_info": {
         "gltf_version": "2.0",
-        "generator": "https://tripo3d.ai",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
         "meshes_count": 1,
         "materials_count": 1,
-        "nodes_count": 1,
+        "nodes_count": 2,
         "extensions_required": []
       },
-      "task_id": "1101033b-765a-4e38-b1a7-d474cddd9070",
+      "pipeline": "multiview_blender",
+      "task_id": "a2518df3-89a2-4013-8f6a-69af07784775",
       "model": "v3.0-20250812",
       "prompt": "1939 North China Shanxi loess plateau adobe farmhouse courtyard, thick rammed-earth ochre mud walls, arched wooden doorway, low enclosing courtyard wall, weathered grey clay tile sloped roof, rural village compound, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T02:11:56.014414+00:00"
+      "archived_at": "2026-12-23T08:06:24.114577+00:00"
     }
   }
 }

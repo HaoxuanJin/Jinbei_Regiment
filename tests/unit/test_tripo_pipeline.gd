@@ -49,6 +49,8 @@ func test_tripo_manifest_and_glb_headers() -> void:
 
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
 		assert_ge(float(bytes.size()), 20.0, "GLB 至少 20 字节: " + slug)
+		assert_true(bytes.size() <= 8 * 1024 * 1024, "GLB 单文件应 <= 8MB: " + slug)
+		assert_eq(str(entry.get("pipeline", "")), "multiview_blender", "应为多视图+Blender精修管线: " + slug)
 		# 验证 glTF 2.0 魔数与声明长度
 		var magic: String = bytes.slice(0, 4).get_string_from_ascii()
 		assert_eq(magic, "glTF", "GLB 魔数应为 glTF: " + slug)
