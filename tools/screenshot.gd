@@ -77,14 +77,27 @@ func _apply_mode(bc: BattleController) -> void:
 		"deploy":
 			if not pids.is_empty():
 				bc.select_unit(pids[0])
+		"pure":
+			bc.selected_unit = &""
+			bc.active_order = &""
+			bc.board.clear_highlights()
+			bc.hud.hide_hover_bubble()
+			bc.hud.banner_lb.visible = false
+			bc._refresh_hud()
+			var c: Vector3 = bc.board.board_center()
+			bc.cam_rig.set_view(c + Vector3(-0.2, 0.0, 0.2), -0.15, 38.0, 17.5, true)
 		"select":
 			if not pids.is_empty():
 				bc.select_unit(pids[0])
+			bc.hud.banner_lb.visible = false
 		"closeup":
 			if not pids.is_empty():
 				bc.select_unit(pids[0])
+				bc.board.clear_highlights()
+				bc.hud.hide_hover_bubble()
+				bc.hud.banner_lb.visible = false
 				var p0: Piece = bc.unit_pieces[pids[0]]
-				bc.cam_rig.set_view(p0.position + Vector3(-1.2, 0.0, 0.5), -0.22, 30.0, 7.2, true)
+				bc.cam_rig.set_view(p0.position + Vector3(-0.6, 0.0, 1.2), -0.35, 28.0, 8.2, true)
 		"preview":
 			if not _try_open_any_preview(bc):
 				bc.sim.end_player_phase()

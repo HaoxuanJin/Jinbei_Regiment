@@ -57,8 +57,6 @@ func _process(_delta: float) -> void:
 	if sim != null and hud != null and cam_rig != null:
 		if hud.plate_layer != null:
 			hud.plate_layer.update_plates(cam_rig.camera, sim.get_state(), unit_pieces, board, selected_unit)
-		if hud.minimap != null:
-			hud.minimap.update_map(sim.get_state(), board, cam_rig.focus, cam_rig.distance, selected_unit)
 
 
 func _build_scene_nodes() -> void:
@@ -93,7 +91,6 @@ func _build_scene_nodes() -> void:
 	hud.deploy_rotate_pressed.connect(_on_deploy_rotate_pressed)
 	hud.undo_pressed.connect(_on_undo_pressed)
 	hud.threat_toggled.connect(_on_threat_toggled)
-	hud.minimap_jump.connect(func(wp: Vector3) -> void: cam_rig.look_at_point(wp))
 	hud.withdraw_all_confirmed.connect(_on_withdraw_all)
 	hud.attack_confirmed.connect(_on_attack_confirmed)
 	hud.attack_cancelled.connect(_on_attack_cancelled)
@@ -138,8 +135,8 @@ func start_battle(p_seed: int, in_deploy: bool = true) -> void:
 	hud.preview_panel.hide_preview()
 	hud.hide_hover_bubble()
 	hud.log_rt.clear()
-	hud.push_log("[color=#f2bf52]【作战简报】%s[/color]" % str(level_data.get("name", "")))
-	hud.push_log(str(level_data.get("briefing", "")))
+	hud.log_rt.append_text("[color=#a82820]【作战简报】%s[/color]\n%s\n" % [str(level_data.get("name", "")), str(level_data.get("briefing", ""))])
+	hud.push_log("[color=#f2bf52]【作战开始】%s[/color]" % str(level_data.get("name", "")))
 	if state.phase == &"deployment":
 		hud.show_banner("战前部署 · 布置北侧伏击阵地", ViewSettings.COL_GOLD, 1.8)
 	else:
@@ -971,7 +968,8 @@ func _refresh_hud() -> void:
 		var su: UnitState = state.get_unit(selected_unit)
 		if su != null and su.is_active():
 			u_orders = su.orders
-	hud.refresh_orders(legal_orders if selected_unit != &"" else [], active_order, busy, u_orders, sim.can_undo_move())
+	var empty_orders: Array[Dictionary] = []
+	hud.refresh_orders(legal_orders if selected_unit != &"" else empty_orders, active_order, busy, u_orders, sim.can_undo_move())
 	if selected_unit != &"":
 		var u: UnitState = state.get_unit(selected_unit)
 		if u != null and u.is_active():
@@ -979,6 +977,8 @@ func _refresh_hud() -> void:
 			hud.unit_card.show_unit(u, state.terrain_name(u.hex), state.cover_at(u.hex), aname)
 		else:
 			hud.unit_card.visible = false
+	else:
+		hud.unit_card.visible = false
 
 
 # ------------------------------------------------------------ 执行与事件播放（无 3D 骰子，强打击感）

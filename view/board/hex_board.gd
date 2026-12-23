@@ -1,9 +1,11 @@
 class_name HexBoard
 extends Node3D
-## M2.5 连续起伏真实 3D 地形网格 + 极淡贴地战术六角网格线 + 装饰/村院/残骸/高亮层/拾取碰撞。
+## M2.7 电影级 PBR 四层 Splatmap 连续 3D 地形 + MultiMesh 高密度生态植被 + 默认全隐藏六角网格 + 拾取/高亮层。
 
 const TILE_R: float = 0.985
 const PICK_LAYER: int = 1
+const TERRAIN_SHADER_PATH: String = "res://view/board/terrain_pbr.gdshader"
+const PBR_ROOT: String = "res://assets/textures/pbr"
 
 var width: int = 0
 var height: int = 0
@@ -14,7 +16,8 @@ var extraction_open: bool = false
 
 var _terrain_mi: MeshInstance3D
 var _grid_mi: MeshInstance3D
-var _mat_terrain: StandardMaterial3D
+var _foliage: FoliageLayer
+var _mat_terrain: ShaderMaterial
 var _mat_deco: StandardMaterial3D
 var _mat_water: StandardMaterial3D
 var _mat_grid: StandardMaterial3D
@@ -47,26 +50,10 @@ func _ready() -> void:
 	_noise.frequency = 0.22
 	_noise.fractal_octaves = 3
 
-	_mat_terrain = MeshKit.vertex_material(0.96)
-	var n2: FastNoiseLite = FastNoiseLite.new()
-	n2.frequency = 0.14
-	n2.fractal_octaves = 4
-	var tex: NoiseTexture2D = NoiseTexture2D.new()
-	tex.noise = n2
-	tex.seamless = true
-	tex.width = 256
-	tex.height = 256
-	var grad: Gradient = Gradient.new()
-	grad.set_color(0, Color(0.84, 0.83, 0.80))
-	grad.set_color(1, Color(1.0, 0.99, 0.97))
-	tex.color_ramp = grad
-	_mat_terrain.albedo_texture = tex
-	_mat_terrain.uv1_triplanar = true
-	_mat_terrain.uv1_world_triplanar = true
-	_mat_terrain.uv1_scale = Vector3(0.55, 0.55, 0.55)
+	_mat_terrain = _build_terrain_material()
 	_mat_deco = MeshKit.vertex_material(0.92)
-	_mat_water = MeshKit.color_material(Color(0.14, 0.22, 0.25), 0.18, 0.08)
-	_mat_grid = MeshKit.unshaded_material(Color(0.82, 0.78, 0.68, 0.16))
+	_mat_water = MeshKit.color_material(Color(0.14, 0.22, 0.25), 0.12, 0.08)
+	_mat_grid = MeshKit.unshaded_material(Color(0.82, 0.78, 0.68, 0.14))
 
 	_fill_mesh = _make_fill_mesh(0.84)
 	_ring_mesh = _make_ring_mesh(0.78, 0.90, false)
@@ -79,26 +66,26 @@ func _ready() -> void:
 	_seg_mesh = BoxMesh.new()
 	_seg_mesh.size = Vector3(0.085, 0.03, 1.0)
 
-	_mats["reach"] = MeshKit.unshaded_material(Color(0.28, 0.58, 0.95, 0.36))
-	_mats["deploy"] = MeshKit.unshaded_material(Color(0.30, 0.78, 0.42, 0.42))
-	_mats["convoy_route"] = MeshKit.unshaded_material(Color(0.95, 0.48, 0.18, 0.82))
-	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.18, 0.12, 0.56))
-	_mats["range_los"] = MeshKit.unshaded_material(Color(0.35, 0.88, 0.95, 0.55))
-	_mats["range_atk"] = MeshKit.unshaded_material(Color(1.0, 0.42, 0.35, 0.58))
-	_mats["range_blocked"] = MeshKit.unshaded_material(Color(0.55, 0.55, 0.58, 0.48))
-	_mats["threat_1"] = MeshKit.unshaded_material(Color(0.95, 0.25, 0.18, 0.24))
-	_mats["threat_2"] = MeshKit.unshaded_material(Color(0.88, 0.08, 0.06, 0.46))
-	_mats["enemy_range"] = MeshKit.unshaded_material(Color(1.0, 0.35, 0.18, 0.34))
-	_mats["overwatch_zone"] = MeshKit.unshaded_material(Color(1.0, 0.52, 0.08, 0.82))
-	_mats["sabotage"] = MeshKit.unshaded_material(Color(0.98, 0.72, 0.20, 0.55))
-	_mats["zoc"] = MeshKit.unshaded_material(Color(1.0, 0.55, 0.10, 0.82))
-	_mats["drag"] = MeshKit.unshaded_material(Color(0.95, 0.85, 0.30, 0.55))
-	_mats["path"] = MeshKit.unshaded_material(Color(1.0, 0.94, 0.62, 0.96))
-	_mats["hover"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.70, 0.88))
-	_mats["select"] = MeshKit.unshaded_material(Color(0.40, 0.90, 1.0, 0.95))
-	_mats["warn"] = MeshKit.unshaded_material(Color(1.0, 0.12, 0.08, 0.58))
-	_mats["ext_closed"] = MeshKit.unshaded_material(Color(0.45, 0.85, 0.45, 0.75))
-	_mats["ext_open"] = MeshKit.unshaded_material(Color(0.40, 1.0, 0.45, 0.34))
+	_mats["reach"] = MeshKit.unshaded_material(Color(0.30, 0.64, 0.96, 0.28))
+	_mats["deploy"] = MeshKit.unshaded_material(Color(0.32, 0.80, 0.44, 0.34))
+	_mats["convoy_route"] = MeshKit.unshaded_material(Color(0.95, 0.48, 0.18, 0.72))
+	_mats["attack"] = MeshKit.unshaded_material(Color(1.0, 0.20, 0.14, 0.46))
+	_mats["range_los"] = MeshKit.unshaded_material(Color(0.35, 0.88, 0.95, 0.42))
+	_mats["range_atk"] = MeshKit.unshaded_material(Color(1.0, 0.42, 0.35, 0.46))
+	_mats["range_blocked"] = MeshKit.unshaded_material(Color(0.55, 0.55, 0.58, 0.38))
+	_mats["threat_1"] = MeshKit.unshaded_material(Color(0.95, 0.25, 0.18, 0.20))
+	_mats["threat_2"] = MeshKit.unshaded_material(Color(0.88, 0.08, 0.06, 0.38))
+	_mats["enemy_range"] = MeshKit.unshaded_material(Color(1.0, 0.35, 0.18, 0.28))
+	_mats["overwatch_zone"] = MeshKit.unshaded_material(Color(1.0, 0.52, 0.08, 0.72))
+	_mats["sabotage"] = MeshKit.unshaded_material(Color(0.98, 0.72, 0.20, 0.48))
+	_mats["zoc"] = MeshKit.unshaded_material(Color(1.0, 0.55, 0.10, 0.74))
+	_mats["drag"] = MeshKit.unshaded_material(Color(0.95, 0.85, 0.30, 0.48))
+	_mats["path"] = MeshKit.unshaded_material(Color(1.0, 0.94, 0.62, 0.92))
+	_mats["hover"] = MeshKit.unshaded_material(Color(1.0, 0.95, 0.70, 0.78))
+	_mats["select"] = MeshKit.unshaded_material(Color(0.40, 0.90, 1.0, 0.88))
+	_mats["warn"] = MeshKit.unshaded_material(Color(1.0, 0.12, 0.08, 0.48))
+	_mats["ext_closed"] = MeshKit.unshaded_material(Color(0.45, 0.85, 0.45, 0.65))
+	_mats["ext_open"] = MeshKit.unshaded_material(Color(0.40, 1.0, 0.45, 0.28))
 
 	_overlay_root = Node3D.new()
 	_overlay_root.name = "Overlays"
@@ -188,6 +175,33 @@ func _process(delta: float) -> void:
 			d.visible = false
 
 
+func _build_terrain_material() -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var sh: Shader = load(TERRAIN_SHADER_PATH) as Shader
+	mat.shader = sh
+	var layers: Array[Array] = [
+		["dry_loess", "tex_loess"],
+		["mud_road", "tex_mud"],
+		["gravel_rubble", "tex_gravel"],
+		["autumn_grass", "tex_grass"],
+	]
+	var all_ok: bool = true
+	for pair: Array in layers:
+		var folder: String = str(pair[0])
+		var prefix: String = str(pair[1])
+		var p_alb: String = "%s/%s/albedo.jpg" % [PBR_ROOT, folder]
+		var p_nrm: String = "%s/%s/normal.jpg" % [PBR_ROOT, folder]
+		var p_rgh: String = "%s/%s/roughness.jpg" % [PBR_ROOT, folder]
+		if ResourceLoader.exists(p_alb) and ResourceLoader.exists(p_nrm) and ResourceLoader.exists(p_rgh):
+			mat.set_shader_parameter(prefix + "_albedo", load(p_alb))
+			mat.set_shader_parameter(prefix + "_normal", load(p_nrm))
+			mat.set_shader_parameter(prefix + "_rough", load(p_rgh))
+		else:
+			all_ok = false
+	mat.set_shader_parameter("has_pbr_textures", all_ok)
+	return mat
+
+
 func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	for c: Node in get_children():
 		if c != _overlay_root and c != _ext_root and c != _wreck_root:
@@ -197,6 +211,7 @@ func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	_wreck_nodes.clear()
 	_terrain_mi = null
 	_grid_mi = null
+	_foliage = null
 	tiles.clear()
 	codes.clear()
 	height = terrain_rows.size()
@@ -211,6 +226,10 @@ func build(terrain_rows: Array, extraction_hexes: Array[Vector2i]) -> void:
 	_build_hex_grid_lines()
 	for h: Vector2i in codes.keys():
 		_build_tile(h)
+	_foliage = FoliageLayer.new()
+	_foliage.name = "FoliageLayer"
+	add_child(_foliage)
+	_foliage.build(self)
 	extraction = extraction_hexes
 	_build_extraction()
 
@@ -235,6 +254,8 @@ func set_terrain(h: Vector2i, code: String) -> void:
 	for n: Vector2i in HexLayout.neighbors(h):
 		if codes.has(n) and (codes[n] == "R" or codes[n] == "R_BROKEN"):
 			_build_tile(n)
+	if _foliage != null and is_instance_valid(_foliage):
+		_foliage.build(self)
 
 
 func has_hex(h: Vector2i) -> bool:
@@ -264,26 +285,56 @@ func sample_height(wx: float, wz: float) -> float:
 	return base_h + micro
 
 
-func _sample_color(wx: float, wz: float) -> Color:
+## 4 通道 Splatmap 权重（R=dry_loess, G=mud_road, B=gravel_rubble, A=autumn_grass）
+func _code_splat(code: String) -> Color:
+	match code:
+		"R":
+			return Color(0.10, 0.82, 0.08, 0.0)
+		"R_BROKEN":
+			return Color(0.12, 0.56, 0.32, 0.0)
+		"S":
+			return Color(0.18, 0.02, 0.0, 0.80)
+		"S_BURNT":
+			return Color(0.42, 0.28, 0.20, 0.10)
+		"H":
+			return Color(0.32, 0.0, 0.58, 0.10)
+		"G":
+			return Color(0.24, 0.34, 0.10, 0.32)
+		"V":
+			return Color(0.45, 0.10, 0.35, 0.10)
+		"V_RUIN", "B":
+			return Color(0.22, 0.08, 0.66, 0.04)
+		_:
+			return Color(0.76, 0.02, 0.08, 0.14)
+
+
+func _sample_splat(wx: float, wz: float) -> Color:
 	var hc: Vector2i = HexLayout.world_to_axial(Vector3(wx, 0.0, wz))
 	var wsum: float = 0.0
 	var r: float = 0.0
 	var g: float = 0.0
 	var b: float = 0.0
+	var a: float = 0.0
 	for i: int in 7:
 		var hh: Vector2i = hc if i == 0 else hc + HexLayout.DIRECTIONS[i - 1]
 		var wp: Vector3 = HexLayout.axial_to_world(hh)
 		var dx: float = wx - wp.x
 		var dz: float = wz - wp.z
-		var w: float = exp(-(dx * dx + dz * dz) * 2.5)
-		var c: Color = TerrainStyle.style(codes[hh])["top"] if codes.has(hh) else Color(0.35, 0.31, 0.25)
-		r += c.r * w
-		g += c.g * w
-		b += c.b * w
+		var w: float = exp(-(dx * dx + dz * dz) * 2.35)
+		var sp: Color = _code_splat(codes[hh]) if codes.has(hh) else Color(0.75, 0.0, 0.15, 0.10)
+		r += sp.r * w
+		g += sp.g * w
+		b += sp.b * w
+		a += sp.a * w
 		wsum += w
 	var inv: float = 1.0 / maxf(wsum, 1e-5)
-	var mottle: float = _noise.get_noise_2d(wx * 4.2 + 31.0, wz * 4.2 - 17.0) * 0.045
-	return Color(clampf(r * inv + mottle, 0.0, 1.0), clampf(g * inv + mottle, 0.0, 1.0), clampf(b * inv + mottle * 0.8, 0.0, 1.0))
+	var jitter: float = _noise.get_noise_2d(wx * 1.9 + 13.0, wz * 1.9 - 7.0) * 0.10
+	r = maxf(0.0, r * inv + jitter)
+	g = maxf(0.0, g * inv)
+	b = maxf(0.0, b * inv - jitter * 0.5)
+	a = maxf(0.0, a * inv + jitter * 0.4)
+	var tot: float = maxf(r + g + b + a, 1e-4)
+	return Color(r / tot, g / tot, b / tot, a / tot)
 
 
 func top_y(h: Vector2i) -> float:
@@ -340,7 +391,7 @@ func _rebuild_continuous_terrain() -> void:
 			var edge_t: float = clampf(maxf(ex, ez) / 3.0, 0.0, 1.0)
 			wy = lerpf(wy, -0.30, edge_t * edge_t)
 			verts[idx] = Vector3(wx, wy, wz)
-			colors[idx] = _sample_color(wx, wz).lerp(Color(0.32, 0.29, 0.24), edge_t)
+			colors[idx] = _sample_splat(wx, wz).lerp(Color(0.72, 0.0, 0.16, 0.12), edge_t)
 			uvs[idx] = Vector2(wx, wz)
 	# 平滑法线
 	for iz: int in nz + 1:
@@ -399,7 +450,14 @@ func _build_hex_grid_lines() -> void:
 	_grid_mi.mesh = st.commit()
 	_grid_mi.material_override = _mat_grid
 	_grid_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# M2.7 宪法：默认 100% 隐藏地面六角网格线，还原本真大地
+	_grid_mi.visible = false
 	add_child(_grid_mi)
+
+
+func set_grid_visible(v: bool) -> void:
+	if _grid_mi != null and is_instance_valid(_grid_mi):
+		_grid_mi.visible = v
 
 
 # ---------------------------------------------------------------- 每格装饰与拾取碰撞
@@ -421,7 +479,7 @@ func _build_tile(h: Vector2i) -> void:
 	var kit: MeshKit = MeshKit.new()
 	match code:
 		"S":
-			_deco_sorghum(kit, rng, wp)
+			pass # M2.7 由 FoliageLayer MultiMesh 茂密秋日高粱丛统一渲染
 		"S_BURNT":
 			_deco_burnt_sorghum(kit, rng, wp)
 		"V":
@@ -430,9 +488,9 @@ func _build_tile(h: Vector2i) -> void:
 		"V_RUIN":
 			_deco_ruin(kit, rng, cy)
 		"H":
-			_deco_highland(kit, rng, wp)
+			pass # M2.7 由 FoliageLayer 碎石与山柏渲染
 		"G":
-			_deco_gully(kit, rng, wp)
+			pass # M2.7 由 FoliageLayer 沟壑灌草与砾石渲染
 		"R":
 			_deco_road(kit, rng, cy, h)
 		"R_BROKEN":
@@ -440,7 +498,7 @@ func _build_tile(h: Vector2i) -> void:
 		"B":
 			_deco_tower_base(kit, rng, cy)
 		"L":
-			_deco_loess(kit, rng, wp)
+			pass # M2.7 由 FoliageLayer 荒草与土石渲染
 	var am: ArrayMesh = kit.commit()
 	if am.get_surface_count() > 0:
 		var mi: MeshInstance3D = MeshInstance3D.new()
@@ -541,35 +599,12 @@ func _deco_gully(kit: MeshKit, rng: RandomNumberGenerator, wp: Vector3) -> void:
 		kit.add_prism(p + Vector3(0, y - 0.01, 0), rng.randf_range(0.06, 0.11), rng.randf_range(0.07, 0.16), 5, MeshKit.jitter(Color(0.26, 0.30, 0.18), rng, 0.04), Color(0.20, 0.24, 0.14), rng.randf() * TAU)
 
 
-func _deco_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
-	var dirs: Array[int] = []
-	for i: int in 6:
-		var n: Vector2i = h + HexLayout.DIRECTIONS[i]
-		if codes.has(n) and (codes[n] == "R" or codes[n] == "R_BROKEN"):
-			dirs.append(i)
-	var off: Vector2i = HexLayout.axial_to_offset(h)
-	if dirs.size() < 2:
-		if off.x == 0 and not dirs.has(3):
-			dirs.append(3)
-		if off.x == width - 1 and not dirs.has(0):
-			dirs.append(0)
-	var y: float = top_h + 0.014
-	var gravel: Color = Color(0.50, 0.46, 0.39)
-	var rut: Color = Color(0.30, 0.26, 0.20)
-	for di: int in dirs:
-		var w: Vector3 = HexLayout.axial_to_world(HexLayout.DIRECTIONS[di]).normalized()
-		var perp: Vector3 = Vector3(-w.z, 0, w.x)
-		var a: Vector3 = Vector3(0, y, 0) - w * 0.12
-		var b: Vector3 = w * 0.88 + Vector3(0, y, 0)
-		kit.add_quad(a + perp * 0.28, b + perp * 0.28, b - perp * 0.28, a - perp * 0.28, gravel, Vector3.UP)
-		for s: float in [-0.12, 0.12]:
-			var a2: Vector3 = a + perp * s + Vector3(0, 0.004, 0)
-			var b2: Vector3 = b + perp * s + Vector3(0, 0.004, 0)
-			kit.add_quad(a2 + perp * 0.03, b2 + perp * 0.03, b2 - perp * 0.03, a2 - perp * 0.03, rut, Vector3.UP)
+func _deco_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, _h: Vector2i) -> void:
+	# M2.7 泥泞土路由 PBR Splatmap + 湿润水洼高光直接呈现，此处仅保留偶见木质电线杆
 	if rng.randf() < 0.28:
-		var p: Vector3 = Vector3(0.65, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
-		kit.add_box(p + Vector3(0, top_h + 0.28, 0), Vector3(0.03, 0.56, 0.03), Color(0.28, 0.22, 0.16))
-		kit.add_box(p + Vector3(0, top_h + 0.52, 0), Vector3(0.18, 0.02, 0.02), Color(0.28, 0.22, 0.16))
+		var p: Vector3 = Vector3(0.72, 0, 0).rotated(Vector3.UP, rng.randf() * TAU)
+		kit.add_box(p + Vector3(0, top_h + 0.32, 0), Vector3(0.032, 0.64, 0.032), Color(0.28, 0.22, 0.16))
+		kit.add_box(p + Vector3(0, top_h + 0.58, 0), Vector3(0.20, 0.022, 0.022), Color(0.28, 0.22, 0.16))
 
 
 func _deco_broken_road(kit: MeshKit, rng: RandomNumberGenerator, top_h: float, h: Vector2i) -> void:
