@@ -142,8 +142,8 @@
 		"passable": false,
 		"vehicle_passable": false,
 		"entrenchable": false,
-		"destroyed_to": "V",
-		"desc": "日军坚固砖石碉堡（不可进入，阻挡视线），提供防御 +3。建议绕至侧背打击（+1/+2 偏移）或以工兵近距爆破（+3）；摧毁后变为村院、停止警戒自增并推迟增援 +1 回合。",
+		"destroyed_to": "V_RUIN",
+		"desc": "日军坚固砖石碉堡（不可进入，阻挡视线），提供防御 +3。建议绕至侧背打击（+1/+2 偏移）或以工兵近距爆破（+3）；摧毁后变为废墟、停止警戒自增并推迟增援 +1 回合。",
 		"view": {"color": "#6e6a64", "height": 0.62, "decor": "blockhouse"}
 	},
 	"W": {

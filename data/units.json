@@ -106,9 +106,9 @@
 		"view": {"piece": "truck", "cargo": "crates", "flag_color": "#e8e4d8"}
 	},
 	"jp_sidecar": {
-		"name": "边三轮摩托（机枪）",
+		"name": "边三轮摩托（侦察）",
 		"faction": "enemy",
-		"tags": ["vehicle", "motorcycle", "convoy", "mg"],
+		"tags": ["vehicle", "motorcycle", "convoy"],
 		"strength": 40,
 		"steps": ["armor", "vehicle"],
 		"max_ap": 8.0,
@@ -121,19 +121,19 @@
 		"road_only": false,
 		"spawns_wreck": true,
 		"delay_reinforcement": 1,
-		"orders": ["feint", "mg_suppress", "overwatch"],
+		"orders": ["feint", "volley", "overwatch"],
 		"modifiers": [],
 		"suppression_recovery": 1,
 		"on_destroyed": {"spawn_wreck": true, "delay_reinforcement": 1},
-		"desc": "高机动侦察摩托（8 AP，可越野，带 2 格机枪压制与警戒）。优先击毁可留残骸堵路，并推迟日军摩托化增援到达 +1 回合！",
+		"desc": "高机动侦察摩托（8 AP，可越野，1 格近距火力与警戒）。优先击毁可留残骸堵路，并推迟日军摩托化增援到达 +1 回合！",
 		"view": {"piece": "motorcycle", "flag_color": "#e8e4d8"}
 	},
 	"jp_escort_squad": {
-		"name": "护卫步兵分队（带掷弹筒）",
+		"name": "护卫步兵分队",
 		"faction": "enemy",
-		"tags": ["enemy_inf", "infantry", "grenadier", "mortar", "escort"],
+		"tags": ["enemy_inf", "infantry", "escort"],
 		"strength": 80,
-		"steps": ["inf", "inf", "mortar", "inf"],
+		"steps": ["inf", "inf", "inf", "inf"],
 		"max_ap": 6.0,
 		"def_mult": 1.4,
 		"has_facing": false,
@@ -141,10 +141,10 @@
 		"ammo": 99,
 		"can_drag": false,
 		"zoc": true,
-		"orders": ["feint", "volley", "melee", "grenadier", "overwatch", "entrench"],
+		"orders": ["feint", "volley", "melee", "overwatch", "entrench"],
 		"modifiers": [],
 		"suppression_recovery": 1,
-		"desc": "精锐日军护卫分队（享 +1 射击精度），编配[●]掷弹筒可 2 格曲射压制并烧高粱；1 格硬冲会遭强力反击，建议先压制后多面夹击围歼。",
+		"desc": "精锐日军常规步兵护卫分队（享 +1 射击精度，1 格近距交火）。贴脸硬冲满编会遭强力反击，建议先用 2 格重火力压制后多面夹击围歼。",
 		"view": {"piece": "jp_infantry", "flag_color": "#e8e4d8"}
 	},
 	"jp_blockhouse": {
@@ -165,8 +165,8 @@
 		"orders": ["feint", "mg_suppress", "overwatch"],
 		"modifiers": [],
 		"suppression_recovery": 2,
-		"on_destroyed": {"terrain_to": "V", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
-		"desc": "静态双机枪碉堡（2 格机枪封锁东段公路，存活时每回合警戒 +1）。正面极硬，请绕侧背（+1/+2）并用工兵爆破（+3）；拔除后掉「密码本」、停警戒并推迟增援 +1 回合。",
+		"on_destroyed": {"terrain_to": "V_RUIN", "drop_loot": "codebook", "stop_alert_tick": true, "delay_reinforcement": 1},
+		"desc": "静态双机枪碉堡（2 格机枪封锁东段公路，存活时每回合警戒 +1）。正面极硬，请绕侧背（+1/+2）并用工兵爆破（+3）；拔除后变为废墟、掉「密码本」、停警戒并推迟增援 +1 回合。",
 		"view": {"piece": "blockhouse", "flag_color": "#e8e4d8"}
 	},
 	"jp_motor_squad": {
