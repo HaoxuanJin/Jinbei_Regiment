@@ -37,8 +37,11 @@ var expected_suppression: int = 0
 var expected_counter_damage: int = 0
 
 var retreat_likely: bool = false
+var retreat_prob: int = 0               # 0..100 击退/围歼精确概率（UoC2 风格百分比）
 var shatter_risk: bool = false          # 目标无退路时标红「围歼！」
 var bugle_likely: bool = false          # 高优势预计触发冲锋号震慑
+var bugle_prob: int = 0                 # 0..100 冲锋号震慑精确概率
+var att_specialist_bonus: int = 0       # 攻方活跃特种兵牌带来的自身减损偏移
 var will_break_overwatch: bool = false
 var splash_suppression: int = 0         # 冲锋号 / 掷弹筒溅射压制步数
 
@@ -62,7 +65,8 @@ func to_dict() -> Dictionary:
 		"expected_damage_min": expected_damage_min, "expected_damage_max": expected_damage_max,
 		"expected_damage": expected_damage, "expected_suppression": expected_suppression,
 		"expected_counter_damage": expected_counter_damage,
-		"retreat_likely": retreat_likely, "shatter_risk": shatter_risk,
-		"bugle_likely": bugle_likely, "will_break_overwatch": will_break_overwatch,
+		"retreat_likely": retreat_likely, "retreat_prob": retreat_prob, "shatter_risk": shatter_risk,
+		"bugle_likely": bugle_likely, "bugle_prob": bugle_prob, "att_specialist_bonus": att_specialist_bonus,
+		"will_break_overwatch": will_break_overwatch,
 		"splash_suppression": splash_suppression,
 	}

@@ -52,14 +52,15 @@ func test_pips_right_to_left_consumption_and_specialist_locks() -> void:
 	c2.recover_steps(1)
 	assert_true(c2.has_active_step(&"eng"), "left-to-right recovery restored [eng] first")
 
-	# 团属重火力排 [mg, inf, mortar, inf]：从右向左压制 2 步 -> 压制 inf 与 mortar -> grenadier 锁定，mg_suppress 仍可用
+	# 团属重火力排 [mg, inf, mortar, inf]：从右向左压制 2 步 -> 压制 inf 与 mortar -> grenadier 锁定，相邻格 mg_suppress 仍可用
 	hmg.apply_step_suppressions(2)
 	assert_false(hmg.has_active_step(&"mortar"), "mortar suppressed")
 	assert_true(hmg.has_active_step(&"mg"), "mg still active")
 	var rej_gr: Array[Dictionary] = sim.execute({"type": "attack", "unit": &"hmg", "order": &"grenadier", "target": &"blockhouse"})
 	assert_eq(str(rej_gr[0]["type"]), "command_rejected", "grenadier locked when [mortar] suppressed")
+	hmg.hex = HexUtil.offset_to_axial(Vector2i(3, 2))
 	var prev_mg: AttackPreview = sim.preview_attack(&"hmg", &"mg_suppress", &"blockhouse")
-	assert_true(prev_mg.valid, "mg_suppress still valid when [mg] active")
+	assert_true(prev_mg.valid, "mg_suppress still valid at dist 1 when [mg] active")
 
 
 func test_stragglers_movement_pow_capture_and_intel() -> void:

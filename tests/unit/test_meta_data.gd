@@ -161,13 +161,13 @@ func test_m2_8_ranges_counter_and_descs() -> void:
 	var orders_doc: Dictionary = _load_dict("res://data/orders.json")
 	var orders: Dictionary = orders_doc.get("orders", {}) as Dictionary
 
-	# M2.8 射程 1/2 收紧与双向反击标记
-	for oid: String in ["feint", "volley", "ambush", "melee"]:
+	# M2.9 射程规则：常规与机枪均为 1 格（按 UoC2 统一赔率表双向结算），仅迫击炮/炮火为 2 格免反击
+	for oid: String in ["feint", "volley", "ambush", "melee", "mg_suppress"]:
 		var od: Dictionary = orders[oid] as Dictionary
 		assert_eq(int(od.get("range", -1)), 1, oid + " 射程应为 1")
 		assert_true(bool(od.get("has_counter", false)), oid + " 应标记 has_counter=true")
 		assert_gt(float(od.get("counter_scale", 0.0)), 0.0, oid + " 应有 counter_scale > 0")
-	for oid2: String in ["mg_suppress", "grenadier"]:
+	for oid2: String in ["grenadier"]:
 		var od2: Dictionary = orders[oid2] as Dictionary
 		assert_eq(int(od2.get("range", -1)), 2, oid2 + " 射程应为 2")
 		assert_false(bool(od2.get("has_counter", true)), oid2 + " 应标记 has_counter=false")

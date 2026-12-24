@@ -553,8 +553,9 @@ func preview_attack(unit_id: StringName, order: StringName, target_id: StringNam
 	p.reason = _attack_block_reason(u, order, t, true)
 	p.valid = p.reason == ""
 	var ev: Dictionary = _eval_uoc2(u, order, t, od, 0.0)
-	var ev_min: Dictionary = _eval_uoc2(u, order, t, od, -0.45)
-	var ev_max: Dictionary = _eval_uoc2(u, order, t, od, 0.45)
+	var v_scale: float = float(_uoc2.get("variance_scale", 0.75))
+	var ev_min: Dictionary = _eval_uoc2(u, order, t, od, -v_scale)
+	var ev_max: Dictionary = _eval_uoc2(u, order, t, od, v_scale)
 	p.atk_effective = float(ev["atk_effective"])
 	p.def_effective = float(ev["def_effective"])
 	p.base_odds = float(ev["base_odds"])
@@ -570,24 +571,72 @@ func preview_attack(unit_id: StringName, order: StringName, target_id: StringNam
 	p.expected_damage_min = p.expected_kills_min * men_per_step
 	p.expected_damage_max = p.expected_kills_max * men_per_step
 	p.expected_suppression = p.expected_suppressions
-	var counter: Dictionary = _calc_counter(u, od, t, false)
+	var counter: Dictionary = _calc_counter(u, od, t, false, p.net_odds)
 	p.expected_counter_kills = int(counter["kills"])
 	p.expected_counter_suppressions = int(counter["suppressions"])
 	p.expected_counter_damage = p.expected_counter_kills * men_per_step
 	p.counter_exempt_reason = str(counter["exempt_reason"])
-	p.bugle_likely = bool(ev["bugle_shock"])
+	p.att_specialist_bonus = _active_specialist_count(u)
+	# 按实际随机分布（Irwin-Hall 3 抽样加权）精确计算击退/围歼概率与冲锋号震慑概率
+	var probs: Dictionary = _calc_outcome_probs(u, order, t, od, p.net_odds)
+	p.retreat_prob = int(probs["retreat_prob"])
+	p.bugle_prob = int(probs["bugle_prob"])
+	p.bugle_likely = p.bugle_prob >= 50
 	p.splash_suppression = int(ev["splash"])
 	var rem_steps: int = maxi(0, t.total_steps() - p.expected_kills)
 	var rem_active: int = maxi(0, _preview_remaining_active(t, p.expected_kills, p.expected_suppressions))
 	var will_pin: bool = rem_steps > 0 and rem_active == 0
-	var ret_thr: float = float(_uoc2.get("retreat_odds_threshold", 2.2))
-	var ret_loss: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
-	p.retreat_likely = not t.immobile and rem_steps > 0 and (p.net_odds >= ret_thr or will_pin or float(p.expected_kills) >= float(t.total_steps()) * ret_loss)
-	p.shatter_risk = p.retreat_likely and _find_retreat_hex(t, u.hex) == NO_HEX
+	p.retreat_likely = not t.immobile and rem_steps > 0 and p.retreat_prob >= 50
+	p.shatter_risk = not t.immobile and rem_steps > 0 and p.retreat_prob > 0 and _find_retreat_hex(t, u.hex) == NO_HEX
 	p.will_break_overwatch = t.overwatch and (bool(od.get("breaks_overwatch", false)) or will_pin or p.retreat_likely)
 	p.modifiers = p.shifts
 	p.total_modifier = p.total_shifts
 	return p
+
+
+func _irwin_hall3_pdf(x: float) -> float:
+	## 3 个 U(0,1) 之和减 1.5 的概率密度（支撑 [-1.5, 1.5]）
+	var y: float = x + 1.5
+	if y <= 0.0 or y >= 3.0:
+		return 0.0
+	if y < 1.0:
+		return 0.5 * y * y
+	if y < 2.0:
+		return 0.75 - (y - 1.5) * (y - 1.5)
+	var d: float = 3.0 - y
+	return 0.5 * d * d
+
+
+func _calc_outcome_probs(u: UnitState, order: StringName, t: UnitState, od: Dictionary, net_odds: float) -> Dictionary:
+	var v_scale: float = float(_uoc2.get("variance_scale", 0.75))
+	var bugle_thr: float = float(_uoc2.get("bugle_melee_odds_threshold", 3.0)) if order == &"melee" else float(_uoc2.get("bugle_odds_threshold", 4.0))
+	var ret_loss_ratio: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
+	var total_w: float = 0.0
+	var ret_w: float = 0.0
+	var bugle_w: float = 0.0
+	var samples: int = 21
+	for i: int in range(samples):
+		var z: float = lerpf(-1.4, 1.4, float(i) / float(samples - 1))
+		var w: float = _irwin_hall3_pdf(z)
+		if w <= 0.0:
+			continue
+		total_w += w
+		var f_odds: float = net_odds + z * v_scale
+		if f_odds >= bugle_thr:
+			bugle_w += w
+		if not t.immobile and t.total_steps() > 0:
+			var k: int = _defender_kills_from_odds(t, od, f_odds, f_odds >= bugle_thr)
+			var s: int = _defender_supps_from_odds(od, f_odds)
+			var rem: int = maxi(0, t.total_steps() - k)
+			if rem > 0:
+				var rem_act: int = _preview_remaining_active(t, k, s)
+				var base_ret: float = float(_lookup_uoc2_table(_uoc2.get("retreat_prob_table", [0, 0, 0, 0, 10, 30, 50, 70, 80, 90, 100, 100, 100]), f_odds)) / 100.0
+				if rem_act == 0 or float(k) >= float(t.total_steps()) * ret_loss_ratio:
+					base_ret = maxf(base_ret, 0.85)
+				ret_w += w * clampf(base_ret, 0.0, 1.0)
+	var rp: int = clampi(roundi(100.0 * ret_w / maxf(1e-6, total_w)), 0, 100)
+	var bp: int = clampi(roundi(100.0 * bugle_w / maxf(1e-6, total_w)), 0, 100)
+	return {"retreat_prob": rp, "bugle_prob": bp}
 
 
 func _preview_remaining_active(t: UnitState, kills: int, supps: int) -> int:
@@ -1343,30 +1392,60 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 	return out
 
 
+func _lookup_uoc2_table(table: Variant, odds_val: float) -> int:
+	var arr: Array = table as Array if table is Array else []
+	if arr.is_empty():
+		return 0
+	var idx: int = clampi(roundi(odds_val) + 3, 0, arr.size() - 1)
+	return int(arr[idx])
+
+
+func _active_specialist_count(u: UnitState) -> int:
+	if u == null:
+		return 0
+	var n: int = 0
+	for s: Dictionary in u.steps:
+		if StringName(s.get("state", &"active")) == &"active" and StringName(s.get("kind", &"inf")) != &"inf":
+			n += 1
+	return n
+
+
+func _defender_kills_from_odds(t: UnitState, od: Dictionary, final_odds: float, bugle: bool) -> int:
+	var def_table: Array = _uoc2.get("defender_loss_table", [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5])
+	var base_k: float = float(_lookup_uoc2_table(def_table, final_odds))
+	var dmg_scale: float = float(od.get("damage_scale", 1.0))
+	var raw_kills: float = maxf(0.0, base_k * dmg_scale)
+	if bugle and raw_kills > 0.0:
+		raw_kills = maxf(raw_kills + 0.4, raw_kills * (1.0 + float(_uoc2.get("bugle_damage_bonus", 0.20))))
+	return mini(t.total_steps(), roundi(raw_kills))
+
+
+func _defender_supps_from_odds(od: Dictionary, final_odds: float) -> int:
+	var sup_table: Array = _uoc2.get("defender_supp_table", [0, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3])
+	var base_s: float = float(_lookup_uoc2_table(sup_table, final_odds))
+	var raw_supp: float = maxf(0.0, base_s * float(od.get("supp_scale", 1.0)) * 0.65 + float(od.get("supp_add", 0)) * 0.65)
+	return mini(4, roundi(raw_supp))
+
+
 func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, noise: float) -> Dictionary:
 	var atk_eff: float = u.effective_strength(_step_weights)
 	var def_eff: float = t.effective_strength(_step_weights)
 	var atk_power: float = atk_eff * float(od.get("attack_mult", 1.0))
 	var def_power: float = def_eff * t.def_mult
-	var log_base: float = float(_uoc2.get("odds_log_base", 1.5))
+	var log_base: float = float(_uoc2.get("odds_log_base", 1.45))
 	var raw_ratio: float = atk_power / maxf(0.1, def_power)
-	var base_odds: float = clampf(log(raw_ratio) / log(log_base), float(_uoc2.get("base_odds_min", -4.0)), float(_uoc2.get("base_odds_max", 4.0)))
+	var base_odds: float = clampf(log(raw_ratio) / log(log_base), float(_uoc2.get("base_odds_min", -3.0)), float(_uoc2.get("base_odds_max", 6.0)))
 	var shift_list: Array[Dictionary] = _shifts(u, order, t, od)
 	var total_shifts: int = 0
 	for s: Dictionary in shift_list:
 		total_shifts += int(s["value"])
-	var net_odds: float = clampf(base_odds + float(total_shifts) * float(_uoc2.get("shift_step", 0.55)),
-		float(_uoc2.get("net_odds_min", -5.0)), float(_uoc2.get("net_odds_max", 6.0)))
+	var net_odds: float = clampf(base_odds + float(total_shifts) * float(_uoc2.get("shift_step", 0.85)),
+		float(_uoc2.get("net_odds_min", -3.0)), float(_uoc2.get("net_odds_max", 9.0)))
 	var final_odds: float = net_odds + noise
-	var bugle_thr: float = float(_uoc2.get("bugle_melee_odds_threshold", 2.8)) if order == &"melee" else float(_uoc2.get("bugle_odds_threshold", 3.5))
+	var bugle_thr: float = float(_uoc2.get("bugle_melee_odds_threshold", 3.0)) if order == &"melee" else float(_uoc2.get("bugle_odds_threshold", 4.0))
 	var bugle: bool = final_odds >= bugle_thr
-	var dmg_scale: float = float(od.get("damage_scale", 1.0))
-	var raw_kills: float = maxf(0.0, (0.65 + 0.36 * final_odds) * dmg_scale)
-	if bugle:
-		raw_kills *= (1.0 + float(_uoc2.get("bugle_damage_bonus", 0.20)))
-	var steps_killed: int = 0 if final_odds <= float(_uoc2.get("zero_dmg_odds_threshold", -3.5)) else mini(t.total_steps(), roundi(raw_kills))
-	var raw_supp: float = maxf(0.0, (1.1 + 0.32 * final_odds) * float(od.get("supp_scale", 1.0)) + float(od.get("supp_add", 0)) * 0.6)
-	var steps_suppressed: int = maxi(1 if final_odds > -3.5 else 0, mini(4, roundi(raw_supp)))
+	var steps_killed: int = _defender_kills_from_odds(t, od, final_odds, bugle)
+	var steps_suppressed: int = _defender_supps_from_odds(od, final_odds)
 	var splash: int = int(od.get("splash_adjacent_supp", 0))
 	if bugle:
 		splash += int(_uoc2.get("bugle_splash_supp", 1)) + _commander_special(u, "crit_splash_bonus")
@@ -1378,24 +1457,31 @@ func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, n
 	}
 
 
-## M2.8 §4 UoC2 双向反击结算：
-## - 所有 has_counter == true 的射程 1 交火均触发反击（按目标交火时有效兵力）；
-## - 仅当警戒拦截、远程火力（has_counter == false）或目标已钉死（active_steps == 0）时免反击。
-func _calc_counter(u: UnitState, od: Dictionary, t: UnitState, is_overwatch: bool) -> Dictionary:
+## M2.9 UoC2 统一赔率查表制攻方损兵结算：
+## - 仅当警戒拦截、2 格远程炮火（has_counter == false）或目标已钉死（active_steps == 0）时免反击；
+## - 其余 1 格交火统一按 final_odds + 攻方活跃特种兵牌数（每张 +1 减损偏移）查 UoC2 attacker_loss_table；
+## - 若攻方 0 阵亡，按 UoC2 高赔率压制规则仍可能承受 0~1 点轻度压制；卡车在非劣势赔率下不致高额反杀。
+func _calc_counter(u: UnitState, od: Dictionary, t: UnitState, is_overwatch: bool, final_odds: float = 0.0) -> Dictionary:
 	if is_overwatch:
 		return {"kills": 0, "suppressions": 0, "exempt_reason": "警戒拦截 · 免反击"}
 	if not bool(od.get("has_counter", false)):
-		return {"kills": 0, "suppressions": 0, "exempt_reason": "远程火力 · 免反击"}
+		return {"kills": 0, "suppressions": 0, "exempt_reason": "远程炮火 · 免反击"}
 	if t == null or not t.is_active() or t.pinned or t.active_steps() <= 0:
 		return {"kills": 0, "suppressions": 0, "exempt_reason": "目标已钉死 · 免反击"}
+	var att_table: Array = _uoc2.get("attacker_loss_table", [5, 4, 3, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+	var spec_bonus: int = _active_specialist_count(u)
+	var att_odds: float = final_odds + float(spec_bonus)
+	var base_ak: int = _lookup_uoc2_table(att_table, att_odds)
 	var counter_scale: float = float(od.get("counter_scale", 1.0))
-	var atk_eff: float = maxf(0.5, u.effective_strength(_step_weights))
-	var def_engage_power: float = t.effective_strength(_step_weights) * t.def_mult * counter_scale
-	var c_ratio: float = def_engage_power / atk_eff
-	var raw_ck: float = maxf(0.0, (0.75 + 1.0 * (c_ratio - 0.85)) * counter_scale)
-	var raw_cs: float = maxf(0.0, (1.05 + 0.55 * (c_ratio - 0.80)) * counter_scale)
-	var ck: int = mini(u.total_steps(), roundi(raw_ck))
-	var cs: int = mini(3, roundi(raw_cs)) if c_ratio >= 0.25 else 0
+	var ck: int = mini(u.total_steps(), roundi(float(base_ak) * counter_scale))
+	if t.has_tag(&"truck") and att_odds >= 0.0:
+		ck = mini(ck, 1)
+	var cs: int = 0
+	if ck == 0:
+		# UoC2 高赔率压制：0 阵亡时在中等优势下承受 1 步轻度压制，压倒性优势（>=6）则无损
+		cs = 1 if att_odds < 6.0 else 0
+	else:
+		cs = 1 if att_odds < 2.0 else 0
 	return {"kills": ck, "suppressions": cs, "exempt_reason": ""}
 
 
@@ -1429,7 +1515,7 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 		for o: UnitState in _state.active_units(t.faction):
 			if o != t and HexUtil.distance(o.hex, t.hex) == 1:
 				splash_list.append({"unit": o.id, "suppression": int(ev["splash"])})
-	var counter: Dictionary = _calc_counter(u, od, t, is_overwatch)
+	var counter: Dictionary = _calc_counter(u, od, t, is_overwatch, final_odds)
 	var c_kills: int = int(counter["kills"])
 	var c_supps: int = int(counter["suppressions"])
 	var men_per_step: int = int(_rules.get("men_per_step", 20))
@@ -1498,9 +1584,11 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 			_try_spawn_straggler(t, u, bugle_shock)
 	else:
 		if not t.immobile:
-			var ret_thr: float = float(_uoc2.get("retreat_odds_threshold", 2.2))
 			var ret_loss: float = float(_uoc2.get("retreat_loss_ratio", 0.35))
-			if final_odds >= ret_thr or became_pinned or float(actual_kills) >= float(steps_before) * ret_loss:
+			var base_ret_p: float = float(_lookup_uoc2_table(_uoc2.get("retreat_prob_table", [0, 0, 0, 0, 10, 30, 50, 70, 80, 90, 100, 100, 100]), final_odds)) / 100.0
+			if became_pinned or float(actual_kills) >= float(steps_before) * ret_loss:
+				base_ret_p = maxf(base_ret_p, 0.85)
+			if base_ret_p > 0.0 and _rng.randf() < base_ret_p:
 				shattered = _apply_retreat_or_shatter(t, u)
 		if actual_kills > 0 or shattered:
 			_try_spawn_straggler(t, u, shattered or bugle_shock)

@@ -109,7 +109,7 @@ func _test_battle_controller_replay() -> void:
 	var sim: BattleSim = BattleSim.create(lv, ctx, 4242, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(s: BattleSim) -> void:
-		s.execute({"type": "move", "unit": &"e1", "to": HexUtil.offset_to_axial(Vector2i(4, 2))})
+		s.execute({"type": "move", "unit": &"e1", "to": HexUtil.offset_to_axial(Vector2i(3, 2))})
 
 	bc._clear_pieces()
 	bc.level_data = lv
@@ -131,17 +131,33 @@ func _test_battle_controller_replay() -> void:
 	_chk(bc.hud.hover_lb.text.contains("防御 +") and bc.hud.hover_lb.text.contains("散兵坑防御+1"), "Friendly unit hover shows +N defense & entrench")
 	var terr_tip: String = bc._build_terrain_hover_bubble(HexUtil.offset_to_axial(Vector2i(2, 2)))
 	_chk(terr_tip.contains("防御 +") and not terr_tip.contains("掩护 -"), "Terrain hover uses positive +N defense")
-	# 兵牌随相机距离缩放
+	# M2.9 放大头顶兵牌随相机距离动态缩放 [1.05, 1.75] + 多排动态排版校验
 	bc.cam_rig.set_view(bc.board.board_center(), 0.0, 42.0, 12.0, true)
 	bc.hud.plate_layer.update_plates(bc.cam_rig.camera, sim.get_state(), bc.unit_pieces, bc.board, &"p1")
 	if bc.hud.plate_layer._unit_plates.has(&"p1"):
 		var pl: Control = bc.hud.plate_layer._unit_plates[&"p1"]
 		var sc: float = float(pl.get_meta("last_scale", 1.0))
-		_chk(sc >= 0.85 and sc <= 1.45, "UnitPlateLayer dynamic zoom scale within [0.85, 1.45]")
-	# 双向反击预览卡检查（远程机枪免反击 vs 1 格近战反击）
+		_chk(sc >= 1.05 and sc <= 1.75, "UnitPlateLayer M2.9 enlarged zoom scale within [1.05, 1.75]")
+		var pb: PipBadgeBar = pl.get_meta("pip_bar")
+		_chk(pb.row_count() == 2 and pb.effective_columns() == 3, "5-step PipBadgeBar wraps to 2 rows (3+2)")
+	var pb_big: PipBadgeBar = PipBadgeBar.new()
+	var steps8: Array = []
+	for _i8: int in 8:
+		steps8.append({"kind": &"inf", "state": &"active"})
+	pb_big.set_steps(steps8, &"player", 14.0, false, -1)
+	_chk(pb_big.row_count() == 2 and pb_big.effective_columns() == 4, "8-step PipBadgeBar wraps to 2 rows (4+4)")
+	var steps10: Array = []
+	for _i10: int in 10:
+		steps10.append({"kind": &"inf", "state": &"active"})
+	pb_big.set_steps(steps10, &"player", 14.0, false, -1)
+	_chk(pb_big.row_count() == 3 and pb_big.effective_columns() == 4, "10-step PipBadgeBar wraps to 3 rows")
+	pb_big.free()
+	# M2.9 UoC2 图形化战果预测卡检查（战前➜战后兵牌 + 顶损兵比 + 突出百分比）
 	var pv_mg: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
 	bc.hud.preview_panel.show_preview_vs("机枪火力覆盖", sim.get_state().get_unit(&"p1"), sim.get_state().get_unit(&"e1"), pv_mg)
-	_chk(bc.hud.preview_panel._res_lb.text.contains("预计敌损") and bc.hud.preview_panel._counter_lb.text.contains("免反击"), "CombatPreviewPanel shows enemy loss & exempt counter")
+	_chk(bc.hud.preview_panel._loss_ratio_lb.text.contains(":"), "CombatPreviewPanel shows UoC2 loss ratio")
+	_chk(bc.hud.preview_panel._retreat_pct_lb.text.ends_with("%") and bc.hud.preview_panel._bugle_pct_lb.text.ends_with("%"), "CombatPreviewPanel shows prominent probability cards")
+	_chk(bc.hud.preview_panel._def_before_pips.steps.size() == bc.hud.preview_panel._def_after_pips.steps.size(), "CombatPreviewPanel renders before->after pip comparison")
 	bc.hud.preview_panel.hide_preview()
 
 	# 2) 重型战利品拖拽 + 轻型战利品不留地面无黄绳

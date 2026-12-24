@@ -26,9 +26,9 @@ func test_overwatch_intercept_and_feint_break() -> void:
 	var ow_evs: Array[Dictionary] = sim.execute({"type": "overwatch", "unit": &"p1"})
 	assert_eq(str(ow_evs[0]["type"]), "overwatch_set", "overwatch set")
 	assert_true(sim.get_unit(&"p1").overwatch, "unit.overwatch == true")
-	# 敌方在敌方阶段从 (6,2) 走到 (4,2)（进入射程 2）-> 触发警戒拦截射击
+	# 敌方在敌方阶段从 (6,2) 走到 (3,2)（进入射程 1 警戒区）-> 触发警戒拦截射击
 	sim.enemy_ai_override = func(s: BattleSim) -> void:
-		s.execute({"type": "move", "unit": &"e1", "to": HexUtil.offset_to_axial(Vector2i(4, 2))})
+		s.execute({"type": "move", "unit": &"e1", "to": HexUtil.offset_to_axial(Vector2i(3, 2))})
 	var phase_evs: Array[Dictionary] = sim.end_player_phase()
 	var fired: bool = false
 	for e: Dictionary in phase_evs:
@@ -149,12 +149,14 @@ func test_undo_move_and_range_threat_queries() -> void:
 	assert_eq(u.hex, start_hex, "hex restored")
 	assert_near(u.ap, start_ap, 1e-5, "ap restored")
 	assert_false(sim.can_undo_move(), "cannot undo twice")
-	# 射程与敌方火力网查询（M2.8 volley 射程 1，mg_suppress 射程 2）
+	# 射程与敌方火力网查询（M2.9 机枪与步兵均为 1 格，仅迫击炮 2 格）
 	var rng_info: Dictionary = sim.get_attack_range_info(&"c1_1", &"volley")
 	assert_eq(int(rng_info["range"]), 1, "volley range 1")
 	assert_gt(float((rng_info["in_range_los"] as Array).size()), 0.0, "has hexes in LOS")
 	var rng_mg: Dictionary = sim.get_attack_range_info(&"c1_1", &"mg_suppress")
-	assert_eq(int(rng_mg["range"]), 2, "mg_suppress range 2")
+	assert_eq(int(rng_mg["range"]), 1, "mg_suppress range 1")
+	var rng_gr: Dictionary = sim.get_attack_range_info(&"hmg", &"grenadier")
+	assert_eq(int(rng_gr["range"]), 2, "grenadier range 2")
 	var threat: Dictionary = sim.get_enemy_threat_map()
 	assert_gt(float(threat.size()), 0.0, "enemy threat map non-empty")
 
@@ -219,10 +221,11 @@ func test_overwatch_end_phase_interrupt_kill_pin_real_ai() -> void:
 	ctx_p.units.append(UnitLoadout.make("p1", "重火力排", "mg_platoon", 80, 0, 8, {}, ["mg", "inf", "mortar", "inf"]))
 	var sim_p: BattleSim = BattleSim.create(lv_pin, ctx_p, 110, false)
 	sim_p.auto_write_report = false
+	sim_p.get_unit(&"p1").facing = HexUtil.direction_to(sim_p.get_unit(&"p1").hex, HexUtil.offset_to_axial(Vector2i(3, 2)))  # 面向下方公路 (3,2)
 	sim_p.get_unit(&"e_pin").apply_step_suppressions(3)  # 剩 1 活跃步，警戒一击即钉死
 	sim_p.execute({"type": "overwatch", "unit": &"p1"})
 	sim_p.enemy_ai_override = func(s: BattleSim) -> void:
-		s.execute({"type": "move", "unit": &"e_pin", "to": HexUtil.offset_to_axial(Vector2i(5, 2))})
+		s.execute({"type": "move", "unit": &"e_pin", "to": HexUtil.offset_to_axial(Vector2i(3, 2))})
 	var evs_p: Array[Dictionary] = sim_p.end_player_phase()
 	var ow_int: bool = false
 	for e3: Dictionary in evs_p:

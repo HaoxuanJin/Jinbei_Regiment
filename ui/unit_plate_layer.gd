@@ -50,18 +50,20 @@ func update_plates(cam: Camera3D, state: BattleState, unit_pieces: Dictionary, b
 		status_lb.text = tag
 		status_lb.visible = (tag != "")
 		status_lb.add_theme_color_override("font_color", Color(1.0, 0.36, 0.26) if u.pinned else Color(1.0, 0.85, 0.35))
-		pip_bar.spacing = 2.5
-		pip_bar.set_steps(u.steps, u.faction, 10.0, false)
+		pip_bar.spacing = 3.0
+		pip_bar.row_spacing = 3.0
+		pip_bar.center_rows = true
+		pip_bar.set_steps(u.steps, u.faction, 14.0, false, -1)
 		var sb: StyleBoxFlat = plate.get_meta("sb")
-		sb.border_color = UiTheme.BRONZE_GOLD if id == selected_id else (Color(0.36, 0.62, 0.42, 0.90) if u.faction == &"player" else Color(0.82, 0.30, 0.24, 0.90))
+		sb.border_color = UiTheme.BRONZE_GOLD if id == selected_id else (Color(0.36, 0.62, 0.42, 0.92) if u.faction == &"player" else Color(0.84, 0.30, 0.24, 0.92))
 		sb.set_border_width_all(2 if id == selected_id else 1)
-		# M2.8 随相机距离平滑动态缩放（拉近更大更清晰，拉远保持 ≥0.85 可读）
+		# M2.9 显著放大头顶兵牌 + 随相机距离平滑动态缩放（拉远 ≥1.05 清晰可读，拉近可达 1.75）
 		var dist: float = cam.global_position.distance_to(world_p)
-		var scale_k: float = clampf(16.0 / maxf(dist, 6.0), 0.85, 1.45)
+		var scale_k: float = clampf(19.0 / maxf(dist, 6.0), 1.05, 1.75)
 		plate.scale = Vector2(scale_k, scale_k)
 		plate.set_meta("last_scale", scale_k)
 		var sz: Vector2 = plate.get_combined_minimum_size()
-		plate.position = Vector2(sp.x - sz.x * scale_k * 0.5, sp.y - sz.y * scale_k - 4.0)
+		plate.position = Vector2(sp.x - sz.x * scale_k * 0.5, sp.y - sz.y * scale_k - 6.0)
 	for old_id: Variant in _unit_plates.keys():
 		if not seen_u.has(old_id):
 			(_unit_plates[old_id] as Control).visible = false
@@ -94,27 +96,31 @@ func _get_or_make_unit_plate(id: StringName, faction: StringName) -> PanelContai
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bg: Color = Color(0.08, 0.10, 0.12, 0.86) if faction == &"player" else Color(0.16, 0.08, 0.07, 0.86)
 	var bd: Color = Color(0.36, 0.62, 0.42, 0.92) if faction == &"player" else Color(0.82, 0.30, 0.24, 0.92)
-	var sb: StyleBoxFlat = ViewSettings.make_box(bg, bd, 1, 2)
-	sb.content_margin_left = 4
-	sb.content_margin_right = 4
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
+	var sb: StyleBoxFlat = ViewSettings.make_box(bg, bd, 1, 3)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	p.add_theme_stylebox_override("panel", sb)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
+	vb.add_theme_constant_override("separation", 3)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(vb)
 	var pip_bar: PipBadgeBar = PipBadgeBar.new()
-	pip_bar.spacing = 2.5
+	pip_bar.spacing = 3.0
+	pip_bar.row_spacing = 3.0
+	pip_bar.center_rows = true
+	pip_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pip_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(pip_bar)
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
+	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(row)
-	# 迷你纯白 NATO 兵种符号（13×10 清晰可读）
+	# 纯白 NATO 兵种符号（17×13 清晰可读）
 	var icon_c: Control = Control.new()
-	icon_c.custom_minimum_size = Vector2(13, 10)
+	icon_c.custom_minimum_size = Vector2(17, 13)
 	icon_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_c.draw.connect(func() -> void:
 		var tpl: StringName = StringName(icon_c.get_meta("tpl", &""))
@@ -122,12 +128,12 @@ func _get_or_make_unit_plate(id: StringName, faction: StringName) -> PanelContai
 	)
 	row.add_child(icon_c)
 	var name_lb: Label = Label.new()
-	name_lb.add_theme_font_size_override("font_size", 11)
-	name_lb.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
+	name_lb.add_theme_font_size_override("font_size", 13)
+	name_lb.add_theme_color_override("font_color", Color(0.96, 0.94, 0.90))
 	name_lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(name_lb)
 	var status_lb: Label = Label.new()
-	status_lb.add_theme_font_size_override("font_size", 10)
+	status_lb.add_theme_font_size_override("font_size", 12)
 	status_lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(status_lb)
 	p.set_meta("name_lb", name_lb)

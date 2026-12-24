@@ -24,20 +24,28 @@ func test_uoc2_effective_strength_and_shifts() -> void:
 	ctx.units.append(UnitLoadout.make("p2", "大刀连", "sword_company", 100, 0, 4, {}, ["inf", "inf", "sword", "inf", "sword"]))
 	var sim: BattleSim = BattleSim.create(lv, ctx, 7, false)
 	sim.auto_write_report = false
-	# p1 在高地 (2,1) 距 e1 (4,2)=2：使用射程 2 的 mg_suppress（掩护 -1, 高地 +1, p2 夹击 +1, 老兵 +1, 远距离 -1 => total_shifts = +1）
+	# p1 在高地 (3,2) 相邻 e1 (4,2) 距 1：使用射程 1 的 mg_suppress（掩护 -1, 高地 +1, p2 夹击 +1, 老兵 +1 => total_shifts = +2）
+	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(3, 2))
+	sim.get_state().terrain[HexUtil.offset_to_axial(Vector2i(3, 2))] = "H"
 	var prev: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
-	assert_true(prev.valid, "mg_suppress valid at dist 2")
-	assert_eq(prev.total_shifts, 1, "expected shift sum +1, got %s" % str(prev.shifts))
+	assert_true(prev.valid, "mg_suppress valid at dist 1")
+	assert_eq(prev.total_shifts, 2, "expected shift sum +2, got %s" % str(prev.shifts))
 	assert_near(prev.atk_effective, 5.35, 1e-4, "unsuppressed atk_effective == 5.35")
 	assert_ge(float(prev.expected_kills_max), float(prev.expected_kills_min), "max >= min")
-	# 射程 1 的 volley 在距离 2 不可用
+	# 射程 1 的 volley 与 mg_suppress 在距离 2 均不可用
+	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(2, 1))
 	var prev_far: AttackPreview = sim.preview_attack(&"p1", &"volley", &"e1")
 	assert_false(prev_far.valid, "volley (range 1) invalid at dist 2")
+	var prev_mg_far: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
+	assert_false(prev_mg_far.valid, "mg_suppress (range 1) invalid at dist 2")
+	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(3, 2))
 
 	# 压制最右侧 2 个 inf 步数 -> 有效兵力 5.35 - 2.0 = 3.35
 	sim.get_unit(&"p1").apply_step_suppressions(2)
 	var prev_sup: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
 	assert_near(prev_sup.atk_effective, 3.35, 1e-4, "2 inf suppressed -> 3.35 effective strength")
+	# 复位 p1 回 (2,1)，确保下面测 p2 单兵伏击白刃不叠 p1 夹击
+	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(2, 1))
 
 	# p2 在暗沟 (3,1) 相邻 e1 (4,2)，未开火+隐蔽 => 伏击 +2，大刀连白刃 +2 => +4
 	var prev_m: AttackPreview = sim.preview_attack(&"p2", &"melee", &"e1")
@@ -187,12 +195,12 @@ func test_m28_range12_two_way_counter_and_positive_defense_labels() -> void:
 	var sw: UnitState = sim.get_unit(&"sw")
 	var e1: UnitState = sim.get_unit(&"e1")
 
-	# 1) 射程校验：常规 1 格、远程 2 格
+	# 1) M2.9 射程校验：常规与机枪 1 格、仅迫击炮 2 格
 	assert_eq(int(sim.get_order_def(&"volley")["range"]), 1, "volley range == 1")
 	assert_eq(int(sim.get_order_def(&"feint")["range"]), 1, "feint range == 1")
 	assert_eq(int(sim.get_order_def(&"ambush")["range"]), 1, "ambush range == 1")
 	assert_eq(int(sim.get_order_def(&"melee")["range"]), 1, "melee range == 1")
-	assert_eq(int(sim.get_order_def(&"mg_suppress")["range"]), 2, "mg_suppress range == 2")
+	assert_eq(int(sim.get_order_def(&"mg_suppress")["range"]), 1, "mg_suppress range == 1")
 	assert_eq(int(sim.get_order_def(&"grenadier")["range"]), 2, "grenadier range == 2")
 
 	# 2) 正向防御文案校验：目标在 V（防御 +2）
@@ -203,15 +211,16 @@ func test_m28_range12_two_way_counter_and_positive_defense_labels() -> void:
 			has_pos_def_label = true
 	assert_true(has_pos_def_label, "shift label uses positive defense '+2'")
 
-	# 3) 2 格远程机枪/迫击炮免反击
-	var pv_mg: AttackPreview = sim.preview_attack(&"hmg", &"mg_suppress", &"e1")
-	assert_true(pv_mg.valid, "mg_suppress valid at dist 2")
-	assert_eq(pv_mg.expected_counter_kills, 0, "range 2 mg_suppress 0 counter kills")
-	assert_eq(pv_mg.expected_counter_suppressions, 0, "range 2 mg_suppress 0 counter supps")
-	assert_true(pv_mg.counter_exempt_reason.contains("免反击"), "range 2 shows exempt reason")
+	# 3) 仅 2 格远程迫击炮免反击；1 格机枪在距离 2 不可用
+	var pv_mg_far: AttackPreview = sim.preview_attack(&"hmg", &"mg_suppress", &"e1")
+	assert_false(pv_mg_far.valid, "mg_suppress invalid at dist 2")
 	var pv_gr: AttackPreview = sim.preview_attack(&"hmg", &"grenadier", &"e1")
 	assert_true(pv_gr.valid, "grenadier valid at dist 2")
 	assert_eq(pv_gr.expected_counter_kills, 0, "range 2 grenadier 0 counter kills")
+	assert_eq(pv_gr.expected_counter_suppressions, 0, "range 2 grenadier 0 counter supps")
+	assert_true(pv_gr.counter_exempt_reason.contains("免反击"), "range 2 grenadier shows exempt reason")
+	assert_true(pv_gr.retreat_prob >= 0 and pv_gr.retreat_prob <= 100, "retreat_prob in 0..100")
+	assert_true(pv_gr.bugle_prob >= 0 and pv_gr.bugle_prob <= 100, "bugle_prob in 0..100")
 
 	# 4) 1 格齐射/白刃硬冲满编未压制敌军必须承受反击（kills + supps > 0）
 	var pv_melee: AttackPreview = sim.preview_attack(&"sw", &"melee", &"e1")
