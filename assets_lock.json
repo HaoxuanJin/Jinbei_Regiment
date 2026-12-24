@@ -1,0 +1,260 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-24T00:57:06.061051+00:00",
+  "file_count": 42,
+  "total_bytes": 28850435,
+  "files": {
+    "assets/models/tripo/dadao_assault/dadao_assault.glb": {
+      "sha256": "03586ff7602be32f7e997f709e629d9ab60cb26ca2467304b096db61de9917ed",
+      "size": 712540,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/dadao_assault/metadata.json": {
+      "sha256": "af97dfdc7b6cffda70fda0a1c6067ab0e26321d56a7ee6c07c33c03f495e41da",
+      "size": 1384,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/dadao_assault/preview.webp": {
+      "sha256": "709d7d15430d6af626344240ca66efa29cbae6374eef4cf5809affede2d80983",
+      "size": 105186,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/eighth_route_infantry/eighth_route_infantry.glb": {
+      "sha256": "2664983de1a1c2dfe9552971ba63ceec028897fd34b01fd0db35588651cb31c4",
+      "size": 706132,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/eighth_route_infantry/metadata.json": {
+      "sha256": "07922184f4f1537a6d8c3602cf94005b0e2c2d552b97a7663ba7e1e6f89ac9b6",
+      "size": 1416,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/eighth_route_infantry/preview.webp": {
+      "sha256": "6b4c9c31fe8da14a322eee995fa053a9cc4f7c3e8048ea00ba93cd1eba1ca7eb",
+      "size": 88514,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/hmg_team/hmg_team.glb": {
+      "sha256": "602e80bd4494e0ad6d90acea8b1a84ac9f6d045c1b0023046efb61d73e4856ff",
+      "size": 800128,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/hmg_team/metadata.json": {
+      "sha256": "0217e96f506fc9222e922d009601973d5a6352441060190c2c92a9f2bc638101",
+      "size": 1336,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/hmg_team/preview.webp": {
+      "sha256": "f89a91ccd46b97a80075e01702b9b6d0640eb326c9f76520ef3464fd642e7ff8",
+      "size": 136296,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_brick_blockhouse/jp_brick_blockhouse.glb": {
+      "sha256": "bdadb14d5b75ba5378088dda4b1ff42e4eb935204cb61a55244d9134c9aca89d",
+      "size": 918712,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_brick_blockhouse/metadata.json": {
+      "sha256": "8842c4b243aad031ebd580694c8e50c61d81a313c8234d4fd9893d0d2ea38e31",
+      "size": 1399,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_brick_blockhouse/preview.webp": {
+      "sha256": "ba905cab882e6f7ba6ce1cc4d5d94688de145941e5d4f86678bac054bdb5fab5",
+      "size": 178960,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_infantry_squad/jp_infantry_squad.glb": {
+      "sha256": "629bfc509c89b9a79940a82ec09f548a21696f479abe77a570f641bccebbb489",
+      "size": 715372,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_infantry_squad/metadata.json": {
+      "sha256": "3d9c67cef6dab2b21e769d38e9e9b9a90d0224292ef7e5d19075510bfe325ec9",
+      "size": 1406,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_infantry_squad/preview.webp": {
+      "sha256": "fa90327490d22d65369f970f0456077e3d6312257771675ff7fdf3adfe3cd879",
+      "size": 96122,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_sidecar_moto/jp_sidecar_moto.glb": {
+      "sha256": "0fabbc427353d459c6f917f07c797fa275388f61c5774b24189a185484589d18",
+      "size": 868476,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_sidecar_moto/metadata.json": {
+      "sha256": "22a138472f662df2b9af4f4673ebed48cd20d2352f2a0c41cf396d662144d67d",
+      "size": 1364,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_sidecar_moto/preview.webp": {
+      "sha256": "e58197cf53a05234d60a18ff8e55574bbf227c53b505046b5619fa3c760b2d40",
+      "size": 135666,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_supply_truck/jp_supply_truck.glb": {
+      "sha256": "cf644b88a60d49c1fed15f9961c70159435611489462b0f539680457d88f8bbb",
+      "size": 864780,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_supply_truck/metadata.json": {
+      "sha256": "1afecc4b53575ce4edf319e94a1457e607143ffb3155df2c1f4ac1e6593c92d0",
+      "size": 1371,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/jp_supply_truck/preview.webp": {
+      "sha256": "d377ba8b6fdc141ea983f976d38b69a4f1e3f5a6666d2d254b7599db1bf21149",
+      "size": 168616,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/loess_village_house/loess_village_house.glb": {
+      "sha256": "b336c5297e7e3e534e7b32a1f71d77b0d81728808f09a76b2a249363216a4cce",
+      "size": 789788,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/loess_village_house/metadata.json": {
+      "sha256": "0893ef9316e0efa32a00a1d31ea29243500ef4919b5c6be399a59021c3a36fbc",
+      "size": 1374,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/loess_village_house/preview.webp": {
+      "sha256": "7e6b28e73ca7bdb54a21ea2b051f1fb7de323bc542d7267d3bb5d41bae42adba",
+      "size": 201652,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/supply_ammo_crate/metadata.json": {
+      "sha256": "d52d173a802d4f2b98604aa4588271c6b92de6924659cd656090f1916dccf37d",
+      "size": 1362,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/supply_ammo_crate/preview.webp": {
+      "sha256": "3a917ebabc1eb508ae111f6ec4883170d0865bf0ff6b4e9f37c3624b544dc941",
+      "size": 221042,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/supply_ammo_crate/supply_ammo_crate.glb": {
+      "sha256": "ff45a562e280c598c9b85355104472b36779956f741ecb147ce4eefbcb47ecaa",
+      "size": 711360,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/type92_infantry_gun/metadata.json": {
+      "sha256": "c0e9191b99357a2f4707dc11da50cac6b86f60c2e03d6b2151094483a7c395b2",
+      "size": 1396,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/type92_infantry_gun/preview.webp": {
+      "sha256": "135d68f42ae04449100496aa6a2a78a98f46a89af52e6fad62af14d49b2bf748",
+      "size": 195030,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/type92_infantry_gun/type92_infantry_gun.glb": {
+      "sha256": "ae32946671b233e8e74a5c72caecebf51e484a685f9b928701dfba2016fb2f5c",
+      "size": 812840,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/autumn_grass/albedo.jpg": {
+      "sha256": "027f180023f33e6435ed8cf3f94481904612151360964e134de710b1b52f7a2d",
+      "size": 1906391,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/autumn_grass/normal.jpg": {
+      "sha256": "ed5550f1016acca78276e8055e4677604763818846e43d0fee94778aaf5ce424",
+      "size": 2303772,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/autumn_grass/roughness.jpg": {
+      "sha256": "1fbc95dbbbb022c673169d883a722033f9ad2bbb46708ed2b089250d4aab1367",
+      "size": 717978,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/dry_loess/albedo.jpg": {
+      "sha256": "d92bec8a35b9cb16ec79b421ca0f572a7400286eae109beafa266629ef49a6cf",
+      "size": 2187764,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/dry_loess/normal.jpg": {
+      "sha256": "ea59dbdcfa5bf2f28bdd4aa896d4e5f96c4cce5939100dcc6db4bbbcdebfe38d",
+      "size": 2474236,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/dry_loess/roughness.jpg": {
+      "sha256": "3786b088e981aae562f06b6477972d379cffd09a5cc542ab42f9ffd94f9bcb0e",
+      "size": 694944,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/gravel_rubble/albedo.jpg": {
+      "sha256": "f3230e3dffb60a2867c36e560ecb9e61dd6efed444b3823f563dd90c80e885d4",
+      "size": 1014554,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/gravel_rubble/normal.jpg": {
+      "sha256": "d6ee5461f8ce21946992784382d1a3144afb3663a31cb3a6404f24222e67eed7",
+      "size": 2359214,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/gravel_rubble/roughness.jpg": {
+      "sha256": "b38d75dbd0bdc0bd93b2e681cd16aa17c45edecd863b06e97fd24148086f14b3",
+      "size": 617375,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/mud_road/albedo.jpg": {
+      "sha256": "5ed6949bbe77332e12f9fdcfcadcd1d851ae2240ea0a46196e9a171fac201e8b",
+      "size": 2057859,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/mud_road/normal.jpg": {
+      "sha256": "25913cd978fa3ca5e7984fc1a5f16a62b16049d4c0014678c9a800b409bbc72f",
+      "size": 2401117,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/textures/pbr/mud_road/roughness.jpg": {
+      "sha256": "d01edc56c96ccfba1ae307d02d294fe13e470d9e913b9f421fddb4f308a05398",
+      "size": 674211,
+      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    }
+  }
+}

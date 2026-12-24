@@ -8,9 +8,14 @@ export_presets.cfg
 .env
 .env.*
 !.env.example
+.assets_drive_path
 __pycache__/
 *.py[cod]
 logs/
 *.tmp
 /tmp/
 /screenshots/
+
+# Heavy 3D & PBR assets (synced via Google Drive: see docs/ASSET_SYNC_GUIDE.md)
+assets/models/tripo/*/
+assets/textures/pbr/
