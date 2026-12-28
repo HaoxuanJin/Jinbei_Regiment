@@ -17,6 +17,7 @@ const PIECE_SLUGS: Dictionary = {
 	"blockhouse": "jp_brick_blockhouse",
 	"crate": "supply_ammo_crate",
 	"village": "loess_village_house",
+	"mine": "improvised_landmine",
 }
 
 ## 视觉微调覆盖表（在目检 Tripo 资产后校正车辆正面与 HexUtil.DIRS[facing] 一致）
@@ -66,10 +67,17 @@ static func ensure_loaded() -> void:
 					_entries[slug2] = d2
 
 
+static func clear_cache() -> void:
+	for v: Variant in _scenes.values():
+		if v is Node and is_instance_valid(v):
+			(v as Node).free()
+	_scenes.clear()
+
+
 static func reload() -> void:
 	_loaded = false
 	_entries.clear()
-	_scenes.clear()
+	clear_cache()
 	ensure_loaded()
 
 
@@ -81,10 +89,10 @@ static func has_model(slug: String) -> bool:
 	if slug == "":
 		return false
 	ensure_loaded()
-	if not _entries.has(slug):
-		return false
 	var path: String = _glb_path(slug)
-	return path != "" and ResourceLoader.exists(path)
+	if path == "":
+		return false
+	return ResourceLoader.exists(path) or FileAccess.file_exists(ProjectSettings.globalize_path(path))
 
 
 static func _glb_path(slug: String) -> String:
@@ -143,7 +151,7 @@ static func instantiate(slug: String, override_height: float = -1.0, extra_yaw_d
 			raw.queue_free()
 		return null
 	var raw3d: Node3D = raw as Node3D
-	var d: Dictionary = _entries[slug]
+	var d: Dictionary = _entries.get(slug, {})
 	var target_h: float = override_height if override_height > 0.0 else float(d.get("target_height_m", 0.6))
 	var scale_mult: float = float(SCALE_OVERRIDES.get(slug, 1.0))
 	var yaw_deg: float = float(d.get("facing_yaw_deg", 0.0)) + float(YAW_OVERRIDES.get(slug, 0.0)) + extra_yaw_deg

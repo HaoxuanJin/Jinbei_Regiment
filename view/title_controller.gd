@@ -97,16 +97,41 @@ func _build_ui() -> void:
 	sp.custom_minimum_size = Vector2(0, 18)
 	vb.add_child(sp)
 	var btn_start: Button = Button.new()
-	btn_start.text = "新开始"
+	btn_start.text = "新开始 · 晋西北战役"
 	btn_start.custom_minimum_size = Vector2(0, 52)
 	btn_start.add_theme_font_size_override("font_size", 20)
 	UiTheme.style_end_turn_button(btn_start)
 	btn_start.pressed.connect(func() -> void:
 		Sfx.play(&"ui_stamp_confirm")
+		ViewSettings.start_new_campaign(193909)
 		ViewSettings.start_in_deployment = true
 		get_tree().change_scene_to_file("res://scenes/intro.tscn")
 	)
 	vb.add_child(btn_start)
+	if ViewSettings.has_saved_campaign():
+		var btn_cont: Button = Button.new()
+		btn_cont.text = "继续战役（进入根据地）"
+		btn_cont.custom_minimum_size = Vector2(0, 46)
+		btn_cont.add_theme_font_size_override("font_size", 18)
+		UiTheme.style_red_stamp_button(btn_cont)
+		btn_cont.pressed.connect(func() -> void:
+			Sfx.play(&"ui_stamp_confirm")
+			if ViewSettings.load_campaign_slot("autosave") or ViewSettings.load_campaign_slot("slot_1"):
+				get_tree().change_scene_to_file("res://scenes/base_hub.tscn")
+		)
+		vb.add_child(btn_cont)
+	var btn_skirmish: Button = Button.new()
+	btn_skirmish.text = "快速遭遇战（L01 公路伏击）"
+	btn_skirmish.custom_minimum_size = Vector2(0, 42)
+	btn_skirmish.add_theme_font_size_override("font_size", 16)
+	btn_skirmish.pressed.connect(func() -> void:
+		Sfx.play(&"ui_click")
+		ViewSettings.campaign = null
+		ViewSettings.active_level_id = "l01_convoy_ambush"
+		ViewSettings.deployed_unit_ids = []
+		open_briefing()
+	)
+	vb.add_child(btn_skirmish)
 	var btn_set: Button = Button.new()
 	btn_set.text = "指挥部设置"
 	btn_set.custom_minimum_size = Vector2(0, 44)

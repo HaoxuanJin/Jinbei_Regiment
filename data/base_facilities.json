@@ -1,0 +1,94 @@
+{
+	"schema_version": 1,
+	"facilities": {
+		"hq_cave": {
+			"name": "团部窑洞",
+			"role": "指挥桌 · 旅部电报 · 任务板 · 团史碑文",
+			"m3_active": true,
+			"initial_level": 1,
+			"max_level": 2,
+			"levels": {
+				"1": {"desc": "可收发旅部电报、查看三关任务板并指派最多 4 支连队出战。", "deploy_cap": 4, "telegram_bonus": 0},
+				"2": {"desc": "加装手摇电台与军用沙盘：单场出战上限扩至 5 支，且旅部上缴声望奖励 +20%。", "deploy_cap": 5, "telegram_bonus": 20}
+			},
+			"upgrade_costs": {
+				"2": {"steel": 10, "prestige": 60, "grain": 8}
+			}
+		},
+		"drill_ground": {
+			"name": "操练场",
+			"role": "点将整编 · 特种兵牌编配 · 配件携行",
+			"m3_active": true,
+			"initial_level": 1,
+			"max_level": 2,
+			"levels": {
+				"1": {"desc": "可将缴获重武器编配为特种兵牌，每连开放 1 个携行配件槽。", "equip_slots": 1, "transfer_free": false},
+				"2": {"desc": "扩建战术演武场：每连开放 2 个携行配件槽，跨连重组特种兵牌免声望消耗。", "equip_slots": 2, "transfer_free": true}
+			},
+			"upgrade_costs": {
+				"2": {"steel": 8, "prestige": 50, "manpower": 4}
+			}
+		},
+		"arsenal": {
+			"name": "军械库与土法工坊",
+			"role": "缴获武器库 · 土法造雷 · 拆解修械",
+			"m3_active": true,
+			"initial_level": 1,
+			"max_level": 2,
+			"levels": {
+				"1": {"desc": "可管理缴获武器、拆解多余步枪回收钢铁工料，并手工制造「土造石雷」与工兵爆破具。", "craft_discount": 0, "unlocks_tripwire": false},
+				"2": {"desc": "增设鼓风铁炉：解锁高威力「绊发破甲雷」配方，造雷钢铁消耗 -1。", "craft_discount": 1, "unlocks_tripwire": true}
+			},
+			"upgrade_costs": {
+				"2": {"steel": 12, "ammo": 6, "prestige": 55}
+			}
+		},
+		"hospital": {
+			"name": "野战医院",
+			"role": "轮休消疲劳 · 人力补兵 · 药品救治",
+			"m3_active": true,
+			"initial_level": 1,
+			"max_level": 2,
+			"levels": {
+				"1": {"desc": "未出战连队每旬疲劳 -2；消耗人力补兵（每步稀释 20 经验，加药品可降至 5）。", "rest_recovery": 2, "med_xp_loss": 5},
+				"2": {"desc": "扩建窑洞病房：未出战连队每旬疲劳直接清零（-3），药品补兵完全免经验稀释。", "rest_recovery": 3, "med_xp_loss": 0}
+			},
+			"upgrade_costs": {
+				"2": {"grain": 10, "medicine": 4, "prestige": 50}
+			}
+		},
+		"academy": {
+			"name": "教导队",
+			"role": "连长培养 · 战术词条训练（M4 解锁）",
+			"m3_active": false,
+			"initial_level": 0,
+			"max_level": 2,
+			"levels": {
+				"0": {"desc": "待建（M4 开放）：用于连长升级、学习/洗练战术词条与老兵带新兵。"}
+			},
+			"upgrade_costs": {}
+		},
+		"coop": {
+			"name": "根据地合作社",
+			"role": "边币贸易 · 战俘感化（M4 解锁）",
+			"m3_active": false,
+			"initial_level": 0,
+			"max_level": 2,
+			"levels": {
+				"0": {"desc": "待建（M4 开放）：用于边币调剂粮弹医药，并感化日伪战俘换人力或情报。"}
+			},
+			"upgrade_costs": {}
+		},
+		"militia_tree": {
+			"name": "村口农会 · 古槐树",
+			"role": "军民鱼水情 · 民兵情报网（M4 解锁）",
+			"m3_active": false,
+			"initial_level": 0,
+			"max_level": 2,
+			"levels": {
+				"0": {"desc": "待建（M4 开放）：提供民兵情报网、筹粮招兵劳动力与隐藏支线。"}
+			},
+			"upgrade_costs": {}
+		}
+	}
+}

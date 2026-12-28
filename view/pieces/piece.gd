@@ -3,12 +3,12 @@ extends Node3D
 ## M2.5 真实战场棋子：去厚木铜底座改为极细贴地战术光环；步兵支持 3–5 人多兵人战术班组（与 steps 1:1 联动：站立/蹲伏/阵亡）。
 
 const SQUAD_OFFSETS: Array[Vector3] = [
-	Vector3(0.0, 0.0, -0.18),
-	Vector3(-0.28, 0.0, 0.08),
-	Vector3(0.28, 0.0, 0.08),
-	Vector3(-0.18, 0.0, 0.28),
-	Vector3(0.20, 0.0, -0.24),
+	Vector3(-0.04, 0.0, -0.22),
+	Vector3(-0.30, 0.0, 0.06),
+	Vector3(0.28, 0.0, 0.02),
+	Vector3(0.06, 0.0, 0.28),
 ]
+const SQUAD_YAWS_DEG: Array[float] = [-6.0, 14.0, -16.0, 9.0]
 
 var unit_id: StringName = &""
 var faction: StringName = &"player"
@@ -30,7 +30,7 @@ var _base_ring: MeshInstance3D
 var _info: Label3D
 var _sel: MeshInstance3D
 var _facing_arrow: MeshInstance3D
-var _trench_ring: MeshInstance3D
+var _trench_ring: Node3D
 var _ow_ring: MeshInstance3D
 var _smoke: CPUParticles3D
 var _flash_t: float = 0.0
@@ -117,13 +117,14 @@ func _build() -> void:
 	add_child(body)
 
 
-## 同步步兵多兵人战术班组（与 UnitState.steps 1:1 联动）
-func sync_steps(steps: Array) -> void:
+## 同步步兵 3–4 人真实战术班组（与 UnitState.steps 数量及压制态 1:1 联动：站立/蹲伏/阵亡）
+func sync_steps(steps: Array, is_pinned: bool = false) -> void:
 	if not is_squad or destroyed or steps.is_empty():
 		return
-	var need_rebuild: bool = steps.size() != _squad_kinds.size()
+	var target_n: int = clampi(steps.size(), 1, SQUAD_OFFSETS.size())
+	var need_rebuild: bool = target_n != _squad_kinds.size()
 	if not need_rebuild:
-		for i: int in steps.size():
+		for i: int in target_n:
 			var sk: StringName = StringName(str((steps[i] as Dictionary).get("kind", "inf")))
 			if sk != _squad_kinds[i]:
 				need_rebuild = true
@@ -133,27 +134,50 @@ func sync_steps(steps: Array) -> void:
 			c.queue_free()
 		_squad_nodes.clear()
 		_squad_kinds.clear()
-		var n: int = mini(steps.size(), SQUAD_OFFSETS.size())
-		for i: int in n:
+		for i: int in target_n:
 			var sk: StringName = StringName(str((steps[i] as Dictionary).get("kind", "inf")))
 			_squad_kinds.append(sk)
 			var m_node: Node3D = _spawn_soldier_for_step(sk)
 			m_node.position = SQUAD_OFFSETS[i]
-			m_node.rotation_degrees.y = float((i * 19 - 22) % 35)
+			m_node.rotation_degrees.y = SQUAD_YAWS_DEG[i] if i < SQUAD_YAWS_DEG.size() else 0.0
 			_squad_root.add_child(m_node)
 			_squad_nodes.append(m_node)
-	# 活跃=站立，被压制=压低身姿蹲伏/伏地
-	for i2: int in mini(steps.size(), _squad_nodes.size()):
-		var st_v: StringName = StringName(str((steps[i2] as Dictionary).get("state", "active")))
+	# 活跃=站立，被压制或钉死=明显压低身姿蹲伏/隐蔽掩体姿势
+	var supp_total: int = 0
+	for s_d: Variant in steps:
+		if s_d is Dictionary and StringName(str((s_d as Dictionary).get("state", "active"))) != &"active":
+			supp_total += 1
+	var crouch_count: int = target_n if is_pinned else mini(target_n, supp_total)
+	for i2: int in _squad_nodes.size():
+		var st_v: StringName = StringName(str((steps[i2] as Dictionary).get("state", "active"))) if i2 < steps.size() else &"active"
+		var should_crouch: bool = is_pinned or (st_v != &"active") or (i2 >= target_n - crouch_count)
 		var sn: Node3D = _squad_nodes[i2]
-		if st_v == &"active":
+		var base_y: float = float(sn.get_meta("ground_y", 0.0))
+		if not should_crouch:
 			sn.scale = Vector3.ONE
-			sn.position.y = 0.0
+			sn.position.y = base_y
 			sn.rotation.x = 0.0
 		else:
-			sn.scale = Vector3(1.0, 0.66, 1.0)
-			sn.position.y = -0.02
-			sn.rotation.x = -0.24
+			sn.scale = Vector3(1.04, 0.62, 1.04)
+			sn.position.y = base_y - 0.03
+			sn.rotation.x = -0.28
+
+
+## 将多兵人班组每位士兵精准贴合连续黄土地形起伏
+func ground_squad_to_board(board: HexBoard) -> void:
+	if not is_squad or destroyed or board == null or _squad_nodes.is_empty():
+		return
+	var yaw: float = _visual_root.rotation.y if _visual_root != null else 0.0
+	var root_y: float = position.y
+	for i: int in _squad_nodes.size():
+		var sn: Node3D = _squad_nodes[i]
+		if not is_instance_valid(sn):
+			continue
+		var off: Vector3 = SQUAD_OFFSETS[i].rotated(Vector3.UP, yaw)
+		var wy: float = board.sample_height(position.x + off.x, position.z + off.z)
+		var local_y: float = wy - root_y
+		sn.set_meta("ground_y", local_y)
+		sn.position.y = local_y - (0.03 if sn.scale.y < 0.8 else 0.0)
 
 
 func _spawn_soldier_for_step(step_kind: StringName) -> Node3D:
@@ -167,8 +191,12 @@ func _spawn_soldier_for_step(step_kind: StringName) -> Node3D:
 			slug = "dadao_assault"
 			h = 0.52
 		&"mortar":
-			slug = "hmg_team" if faction == &"player" else "jp_infantry_squad"
-			h = 0.44
+			if faction == &"player" and ModelLibrary.has_model("type92_gun_crew"):
+				slug = "type92_gun_crew"
+				h = 0.46
+			else:
+				slug = "hmg_team" if faction == &"player" else "jp_infantry_squad"
+				h = 0.44
 		_:
 			slug = "eighth_route_infantry" if faction == &"player" else "jp_infantry_squad"
 			h = 0.50
@@ -210,16 +238,20 @@ func _build_tactical_markers(ring_r: float) -> void:
 	_facing_arrow.material_override = MeshKit.emissive_material(Color(1.0, 0.85, 0.35) if faction == &"player" else Color(1.0, 0.35, 0.22), 1.6)
 	_facing_arrow.visible = false
 	add_child(_facing_arrow)
-	# 散兵坑沙袋环
-	var tk: MeshKit = MeshKit.new()
-	var bag_col: Color = Color(0.50, 0.44, 0.32)
-	for i: int in 10:
-		var a: float = TAU * float(i) / 10.0
-		var p: Vector3 = Vector3(cos(a), 0, sin(a)) * (ring_r + 0.06)
-		tk.add_box(p + Vector3(0, 0.045, 0), Vector3(0.16, 0.09, 0.09), bag_col, -a + PI / 2.0)
-	_trench_ring = MeshInstance3D.new()
-	_trench_ring.mesh = tk.commit()
-	_trench_ring.material_override = MeshKit.vertex_material(0.95)
+	# 散兵坑沙袋环（优先加载 Tripo entrench_sandbags GLB，缺失时回退程序化沙袋垛）
+	if ModelLibrary.has_model("entrench_sandbags"):
+		_trench_ring = ModelLibrary.instantiate("entrench_sandbags", 0.30)
+	if _trench_ring == null:
+		var tk: MeshKit = MeshKit.new()
+		var bag_col: Color = Color(0.50, 0.44, 0.32)
+		for i: int in 10:
+			var a: float = TAU * float(i) / 10.0
+			var p: Vector3 = Vector3(cos(a), 0, sin(a)) * (ring_r + 0.06)
+			tk.add_box(p + Vector3(0, 0.045, 0), Vector3(0.16, 0.09, 0.09), bag_col, -a + PI / 2.0)
+		var tr_mi: MeshInstance3D = MeshInstance3D.new()
+		tr_mi.mesh = tk.commit()
+		tr_mi.material_override = MeshKit.vertex_material(0.95)
+		_trench_ring = tr_mi
 	_trench_ring.visible = false
 	add_child(_trench_ring)
 	# 警戒伏击光环

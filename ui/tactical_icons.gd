@@ -123,6 +123,14 @@ static func draw_order_icon(ci: CanvasItem, rect: Rect2, order_id: StringName, c
 			# 工兵十字镐 + 爆破裂纹
 			ci.draw_line(c + Vector2(-r * 0.75, r * 0.85), c + Vector2(r * 0.55, -r * 0.55), col, w * 1.15, true)
 			ci.draw_arc(c + Vector2(r * 0.2, -r * 0.2), r * 0.72, deg_to_rad(-130), deg_to_rad(-10), 12, col, w * 1.2, true)
+		&"place_mine":
+			# 土造地雷：雷体圆盘 + 压发触角 + 警戒外环
+			ci.draw_circle(c + Vector2(0, r * 0.10), r * 0.50, col)
+			ci.draw_arc(c + Vector2(0, r * 0.10), r * 0.84, 0, TAU, 20, col, w * 0.85, true)
+			for ang_deg: float in [-135.0, -90.0, -45.0, 0.0, 180.0]:
+				var ang: float = deg_to_rad(ang_deg)
+				var dir: Vector2 = Vector2(cos(ang), sin(ang))
+				ci.draw_line(c + Vector2(0, r * 0.10) + dir * r * 0.48, c + Vector2(0, r * 0.10) + dir * r * 0.96, col, w * 1.05, true)
 		&"drag_attach", &"drag_release":
 			# 牵引挂钩 + 炮轮
 			ci.draw_arc(c + Vector2(-r * 0.35, r * 0.2), r * 0.48, 0, TAU, 16, col, w, true)

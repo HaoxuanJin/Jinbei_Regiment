@@ -27,6 +27,7 @@ signal settings_pressed
 signal briefing_pressed
 signal restart_pressed
 signal title_pressed
+signal base_hub_pressed
 
 const ORDER_NAMES: Dictionary = {
 	&"move": "移动",
@@ -39,6 +40,7 @@ const ORDER_NAMES: Dictionary = {
 	&"overwatch": "警戒",
 	&"entrench": "掘壕",
 	&"sabotage_road": "破路",
+	&"place_mine": "埋雷",
 	&"drag_attach": "挂炮",
 	&"drag_release": "放下",
 	&"extract": "撤离",
@@ -71,6 +73,7 @@ var btn_log: Button
 var btn_end_turn: Button
 var btn_start_battle: Button
 var btn_deploy_rot: Button
+var btn_deploy_mine: Button
 var btn_withdraw: Button
 var btn_speed: Button
 var btn_skip: Button
@@ -115,6 +118,7 @@ func _ready() -> void:
 	settlement = SettlementOverlay.new()
 	settlement.restart_requested.connect(func() -> void: restart_pressed.emit())
 	settlement.title_requested.connect(func() -> void: title_pressed.emit())
+	settlement.base_hub_requested.connect(func() -> void: base_hub_pressed.emit())
 	root.add_child(settlement)
 	_withdraw_dialog = ConfirmationDialog.new()
 	_withdraw_dialog.title = "全军撤离确认"
@@ -395,6 +399,13 @@ func _build_bottom_command_bar(root: Control) -> void:
 	btn_deploy_rot.custom_minimum_size = Vector2(115, 42)
 	btn_deploy_rot.pressed.connect(func() -> void: deploy_rotate_pressed.emit())
 	deploy_bar.add_child(btn_deploy_rot)
+	btn_deploy_mine = Button.new()
+	btn_deploy_mine.text = "埋设土雷 [M]"
+	btn_deploy_mine.toggle_mode = true
+	btn_deploy_mine.visible = false
+	btn_deploy_mine.custom_minimum_size = Vector2(124, 42)
+	btn_deploy_mine.pressed.connect(func() -> void: order_selected.emit(&"place_mine"))
+	deploy_bar.add_child(btn_deploy_mine)
 	btn_start_battle = Button.new()
 	btn_start_battle.text = "伏击就绪 · 开始行动"
 	btn_start_battle.custom_minimum_size = Vector2(210, 46)
@@ -599,6 +610,10 @@ func refresh_state(state: BattleState, selected_id: StringName, busy: bool, _can
 	order_bar.visible = not is_deploy
 	right_unit_frame.visible = not is_deploy
 	deploy_bar.visible = is_deploy
+	if btn_deploy_mine != null:
+		var sel_u_dep: UnitState = state.get_unit(selected_id) if selected_id != &"" else null
+		if is_deploy and sel_u_dep != null and not sel_u_dep.mines_left.is_empty():
+			btn_deploy_mine.text = "埋雷×%d [M]" % sel_u_dep.mines_left.size()
 	btn_end_turn.visible = not is_deploy
 	btn_end_turn.disabled = busy or state.phase != &"player" or state.over
 	btn_withdraw.visible = state.extraction_open and not state.over and not is_deploy
@@ -698,6 +713,18 @@ func _make_unit_thumb_card(u: UnitState, is_sel: bool, busy: bool) -> Button:
 	ap_lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(ap_lb)
 
+	# 右上角土雷携行徽标
+	if not u.mines_left.is_empty():
+		var mine_lb: Label = Label.new()
+		mine_lb.text = "雷×%d" % u.mines_left.size()
+		mine_lb.position = Vector2(96, 5)
+		mine_lb.add_theme_font_size_override("font_size", 11)
+		mine_lb.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD)
+		mine_lb.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		mine_lb.add_theme_constant_override("outline_size", 3)
+		mine_lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.add_child(mine_lb)
+
 	# 底部番号 + 迷你血点
 	var foot: HBoxContainer = HBoxContainer.new()
 	foot.position = Vector2(7, 62)
@@ -730,6 +757,15 @@ func refresh_orders(legal_orders: Array[Dictionary], active_order: StringName, b
 	for c: Node in order_bar.get_children():
 		c.queue_free()
 	_hotkey_orders.clear()
+	var has_deploy_mine: bool = false
+	for entry_chk: Dictionary in legal_orders:
+		if StringName(entry_chk.get("order", &"")) == &"place_mine":
+			has_deploy_mine = true
+			break
+	if btn_deploy_mine != null:
+		btn_deploy_mine.visible = has_deploy_mine
+		btn_deploy_mine.disabled = busy
+		btn_deploy_mine.set_pressed_no_signal(has_deploy_mine and active_order == &"place_mine")
 	if legal_orders.is_empty():
 		return
 	var idx: int = 0
@@ -749,7 +785,7 @@ func refresh_orders(legal_orders: Array[Dictionary], active_order: StringName, b
 			cost_parts.append("%d弹" % ammo_cost)
 		tb.cost_text = " ".join(cost_parts)
 		tb.tooltip_text = "%s [%s] %s" % [tb.label_text, tb.hotkey_text, tb.cost_text]
-		tb.toggle_mode = oid in [&"move", &"feint", &"volley", &"mg_suppress", &"grenadier", &"ambush", &"melee", &"drag_attach", &"sabotage_road"]
+		tb.toggle_mode = oid in [&"move", &"feint", &"volley", &"mg_suppress", &"grenadier", &"ambush", &"melee", &"drag_attach", &"sabotage_road", &"place_mine"]
 		tb.button_pressed = (oid == active_order)
 		tb.disabled = busy
 		var id_copy: StringName = oid
@@ -809,7 +845,7 @@ func push_log(bbcode: String) -> void:
 	while toast_box.get_child_count() > 2:
 		var old: Node = toast_box.get_child(0)
 		toast_box.remove_child(old)
-		old.queue_free()
+		old.free()
 	var tw: Tween = p.create_tween()
 	tw.tween_interval(5.0)
 	tw.tween_property(p, "modulate:a", 0.0, 0.8)

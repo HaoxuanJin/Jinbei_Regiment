@@ -25,6 +25,36 @@ var skip_enemy_dice: bool = false
 var pending_seed: int = 193909
 var start_in_deployment: bool = true
 
+# M3 战役模式会话状态（跨 title / base_hub / battle 共享）
+var campaign: CampaignState = null
+var active_level_id: String = "l01_convoy_ambush"
+var deployed_unit_ids: Array[String] = []
+var last_settlement_summary: Dictionary = {}
+
+
+func start_new_campaign(p_seed: int = 193909) -> CampaignState:
+	pending_seed = p_seed
+	campaign = CampaignState.create_new(p_seed)
+	active_level_id = "l01_convoy_ambush"
+	deployed_unit_ids = []
+	last_settlement_summary = {}
+	SaveManager.save_campaign(campaign, "autosave")
+	return campaign
+
+
+func load_campaign_slot(slot_name: String = "autosave") -> bool:
+	var loaded: CampaignState = SaveManager.load_campaign(slot_name)
+	if loaded == null:
+		return false
+	campaign = loaded
+	pending_seed = campaign.rng_seed
+	last_settlement_summary = {}
+	return true
+
+
+func has_saved_campaign() -> bool:
+	return not SaveManager.list_saves().is_empty()
+
 var ui_font: SystemFont
 var title_font: SystemFont
 var theme: Theme

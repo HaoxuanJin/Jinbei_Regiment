@@ -4,6 +4,7 @@ extends ColorRect
 
 signal restart_requested
 signal title_requested
+signal base_hub_requested
 
 var _title: Label
 var _sub: Label
@@ -12,6 +13,7 @@ var _assets_box: VBoxContainer
 var _obj_box: VBoxContainer
 var _log_box: RichTextLabel
 var _save_path_lb: Label
+var _btn_primary: Button
 var _item_names: Dictionary = {}
 var _unit_names: Dictionary = {}
 
@@ -120,13 +122,16 @@ func _ready() -> void:
 	var btns: HBoxContainer = HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	btns.add_theme_constant_override("separation", 20)
-	var b1: Button = Button.new()
-	b1.text = "再战一局"
-	b1.custom_minimum_size = Vector2(165, 42)
-	UiTheme.style_red_stamp_button(b1)
-	b1.pressed.connect(func() -> void:
+	_btn_primary = Button.new()
+	_btn_primary.text = "再战一局"
+	_btn_primary.custom_minimum_size = Vector2(220, 42)
+	UiTheme.style_red_stamp_button(_btn_primary)
+	_btn_primary.pressed.connect(func() -> void:
 		Sfx.play(&"ui_stamp_confirm")
-		restart_requested.emit()
+		if ViewSettings.campaign != null:
+			base_hub_requested.emit()
+		else:
+			restart_requested.emit()
 	)
 	var b2: Button = Button.new()
 	b2.text = "返回标题"
@@ -136,7 +141,7 @@ func _ready() -> void:
 		Sfx.play(&"ui_mech_click")
 		title_requested.emit()
 	)
-	btns.add_child(b1)
+	btns.add_child(_btn_primary)
 	btns.add_child(b2)
 	vb.add_child(btns)
 	visible = false
@@ -144,6 +149,8 @@ func _ready() -> void:
 
 func show_report(report: BattleSettlementReport, objective_labels: Dictionary, saved_path: String = "", all_unit_names: Dictionary = {}) -> void:
 	visible = true
+	if _btn_primary != null:
+		_btn_primary.text = "返回根据地整备（进入下一旬）" if ViewSettings.campaign != null else "再战一局"
 	_load_item_names()
 	_unit_names = all_unit_names.duplicate()
 	for u0: Variant in report.units:

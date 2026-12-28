@@ -1,0 +1,72 @@
+{
+	"id": "l03_counter_sweep",
+	"name": "反扫荡沟壑阻击与掩护转移",
+	"briefing": "日军纠集摩托化扫荡纵队沿塬下公路直扑根据地腹地，企图合围后方医院与军械库！我部抢占双沟高地预设阻击阵地：建议在部署阶段于公路咽喉埋设石雷与绊发破甲雷，打掉日军前敌指挥炮楼与先遣车队，掩护群众安全转移！",
+	"width": 14,
+	"height": 10,
+	"coords": "odd-r offset [col,row]; row 0 = 北; col 0 = 西",
+	"terrain": [
+		"HHLLGGSSLLHHWW",
+		"HLLGGSSGGLLVHL",
+		"LLGHHSSGGHHVLL",
+		"SLGGSSGGSSGLLS",
+		"LLSGGLLLLGGLLS",
+		"RRRRRRRRRRRRRR",
+		"LLGGSSGGSSGGLL",
+		"WLLHSSVVSSHHLL",
+		"HLLVVLLSSLLHSL",
+		"WWLLLLSSLLLLSS"
+	],
+	"elevation_overrides": [
+		{"at": [12, 4], "elevation": 1, "note": "日军前敌指挥工事"}
+	],
+	"player_deploy": [
+		[4, 4], [6, 4], [5, 3], [7, 4],
+		[3, 4], [8, 4], [6, 3], [4, 3]
+	],
+	"deploy_note": "公路北侧沟壑与高地一线，非常适合部署阶段提前在公路 (4,5)~(8,5) 埋雷设伏",
+	"extraction": [
+		[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]
+	],
+	"turn_limit": 14,
+	"convoy_speed": 3,
+	"reinforcement": {
+		"base_round": 8,
+		"warn_ahead": 3,
+		"min_warn_ahead": 2,
+		"earliest_round": 6,
+		"thresholds": [4, 8, 12],
+		"entry": [[13, 5], [13, 6], [12, 6]],
+		"composition": ["jp_motor_squad", "jp_sidecar"]
+	},
+	"enemies": [
+		{"id": "sweep_sidecar", "template": "jp_sidecar", "at": [10, 5], "role": "escort", "facing": 3},
+		{"id": "sweep_motor_1", "template": "jp_motor_squad", "at": [11, 5], "role": "escort", "facing": 3},
+		{"id": "sweep_truck", "template": "jp_truck_supply", "at": [12, 5], "role": "escort", "facing": 3},
+		{"id": "sweep_escort_1", "template": "jp_escort_squad", "at": [9, 6], "role": "escort"},
+		{"id": "sweep_cmd_bh", "template": "jp_blockhouse", "at": [12, 4], "role": "static", "facing": 3}
+	],
+	"convoy_route": [],
+	"loot": [
+		{"item": "light_arms", "at": [6, 6]},
+		{"item": "field_map", "at": [9, 2]},
+		{"item": "rifle_ammo", "at": [5, 7]}
+	],
+	"objectives": [
+		{
+			"id": "break_sweep_cmd",
+			"kind": "primary",
+			"label": "摧毁日军扫荡前敌指挥工事并掩护主力撤至西北山口",
+			"target": "sweep_cmd_bh",
+			"drop": "codebook"
+		},
+		{
+			"id": "capture_sweep_supply",
+			"kind": "secondary",
+			"label": "击毁扫荡补给卡车并拖回粮弹箱",
+			"source": "sweep_truck",
+			"asset": "supply_crate",
+			"count": 1
+		}
+	]
+}

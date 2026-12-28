@@ -114,6 +114,12 @@
 			"forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"],
 			"desc": "2 AP · 0 弹 · 需活跃[E]工兵兵牌。将同格或相邻公路破坏为被毁公路（敌方车辆无法通行；步兵通行 1.5 AP 且获防御 +1）。"
 		},
+		"place_mine": {
+			"name": "埋设土雷", "kind": "place_mine", "ap": 2.0, "ammo": 0, "alert": 0,
+			"max_distance": 1,
+			"forbid_dragging": true, "forbid_pinned": true, "forbid_tags": ["vehicle", "static"],
+			"desc": "部署阶段 0 AP / 战斗阶段 2 AP · 消耗随身 1 枚石雷或绊发地雷，埋设于同格或相邻格（不可埋在河道）。敌军踏入即引爆造成杀伤与压制并截停。"
+		},
 		"move": {
 			"name": "移动", "kind": "move", "ap": 0.0, "ammo": 0, "alert": 0, "forbid_pinned": true,
 			"desc": "按地形逐格消耗 AP（公路沿路 0.5 AP、暗沟穿插 1.0 AP），可分段移动并撤销纯移动；进入敌 ZOC 格需停步，移动后散兵坑失效。"

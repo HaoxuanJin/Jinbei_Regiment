@@ -22,6 +22,7 @@ var _uoc2: Dictionary = {}
 var _step_weights: Dictionary = {}
 var _straggler_cfg: Dictionary = {}
 var _pending_alert_mod: int = 0
+var _alert_buffer: int = 0
 var _asset_counter: int = 0
 var _straggler_counter: int = 0
 var _enemy_cmds: int = 0
@@ -102,9 +103,12 @@ func _setup(lv: Dictionary, ctx: BaseSupportContext, start_in_deployment: bool) 
 			&"enemy", StringName(str(ed.get("role", ""))), _off(ed.get("at", [0, 0])), int(ed.get("strength", -1)), 0, -1, {}, facing_ov, e_steps)
 		enemy_units.append(eu)
 	# 我方单位
+	st.starving = ctx.starving
 	for lo: UnitLoadout in ctx.units:
 		var hex: Vector2i = _pick_deploy_hex(enemy_units)
-		var u: UnitState = _make_unit(StringName(lo.id), lo.name, lo.template, &"player", &"", hex, lo.strength, lo.veterancy, lo.ammo, lo.commander, -1, lo.steps)
+		var u: UnitState = _make_unit(StringName(lo.id), lo.name, lo.template, &"player", &"", hex, lo.strength, lo.veterancy, lo.ammo, lo.commander, -1, lo.steps, lo.fatigue, lo.equipment)
+		if ctx.starving and u.active_steps() > 1:
+			u.apply_step_suppressions(1)
 		_add_unit(u)
 	for eu2: UnitState in enemy_units:
 		_add_unit(eu2)
@@ -160,7 +164,9 @@ func _begin_battle_phase() -> void:
 	_emit({"type": "phase_changed", "phase": "player"})
 	if _pending_alert_mod > 0:
 		_add_alert(_pending_alert_mod)
-		_pending_alert_mod = 0
+	elif _pending_alert_mod < 0:
+		_alert_buffer += absi(_pending_alert_mod)
+	_pending_alert_mod = 0
 	_update_reinforcements(false)
 
 
@@ -221,7 +227,8 @@ func _template(tid: String) -> Dictionary:
 
 
 func _make_unit(id: StringName, uname: String, tid: String, faction: StringName, role: StringName, hex: Vector2i,
-		strength: int, veterancy: int, ammo: int, commander: Dictionary, facing_ov: int = -1, steps_ov: Array = []) -> UnitState:
+		strength: int, veterancy: int, ammo: int, commander: Dictionary, facing_ov: int = -1, steps_ov: Array = [],
+		fatigue_lv: int = 0, equip_list: Array = []) -> UnitState:
 	var tpl: Dictionary = _template(tid)
 	var u: UnitState = UnitState.new()
 	u.id = id
@@ -255,9 +262,23 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 	u.max_ap = float(tpl.get("max_ap", _rules.get("default_max_ap", 6.0)))
 	if not u.immobile:
 		u.max_ap = maxf(1.0, u.max_ap + float(_commander_special(u, "mp_bonus")))
+	# M3.2 疲劳惩罚（2 级疲惫 -1 AP；3+ 级力竭 -2 AP 且恢复 -1）
+	u.fatigue = maxi(0, fatigue_lv)
+	if not u.immobile and u.fatigue >= 2:
+		u.max_ap = maxf(2.0, u.max_ap - (2.0 if u.fatigue >= 3 else 1.0))
 	u.drag_max_ap = float(tpl.get("drag_max_ap", _rules.get("drag_max_ap", 4.0)))
 	u.ap = u.effective_max_ap()
 	u.mp = 0.0 if u.immobile else u.max_ap
+	# M3.2 连队携行配件与土造地雷初始化
+	var acc_defs: Dictionary = BaseManager.equipment_data().get("accessories", {})
+	for eq_v: Variant in equip_list:
+		var eq_id: String = str(eq_v)
+		u.equipment.append(eq_id)
+		var adef: Variant = acc_defs.get(eq_id, null)
+		if adef is Dictionary and str((adef as Dictionary).get("kind", "")) == "mine":
+			var ch: int = maxi(1, int((adef as Dictionary).get("charges", 1)))
+			for _ci: int in range(ch):
+				u.mines_left.append(eq_id)
 	var ab: int = _commander_special(u, "ammo_bonus")
 	if ab != 0 and u.faction == &"player":
 		u.ammo_initial = maxi(0, u.ammo_initial + ab)
@@ -279,6 +300,8 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 	if u.has_step_kind(&"mortar") and not u.orders.has(&"grenadier"):
 		u.orders.append(&"grenadier")
 	u.supp_recovery = int(tpl.get("suppression_recovery", _rules.get("step_recovery_default", 1)))
+	if u.fatigue >= 3:
+		u.supp_recovery = maxi(0, u.supp_recovery - 1)
 	u.road_only = bool(tpl.get("road_only", false))
 	u.exerts_zoc = bool(tpl.get("zoc", true))
 	return u
@@ -485,7 +508,15 @@ func undo_last_move() -> Array[Dictionary]:
 func get_legal_orders(unit_id: StringName) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var u: UnitState = _state.get_unit(unit_id)
-	if u == null or _actor_block_reason(u) != "":
+	if u == null:
+		return out
+	if _state.phase == &"deployment":
+		if not _state.over and u.is_active() and u.faction == &"player":
+			var dep_mines: Array[Vector2i] = _legal_mine_hexes(u, true)
+			if not dep_mines.is_empty():
+				out.append({"order": &"place_mine", "ap": 0.0, "ammo": 0, "valid_targets": dep_mines})
+		return out
+	if _actor_block_reason(u) != "":
 		return out
 	# 移动
 	if _move_block_reason(u) == "":
@@ -518,6 +549,9 @@ func get_legal_orders(unit_id: StringName) -> Array[Dictionary]:
 	var sab_hexes: Array[Vector2i] = _legal_sabotage_hexes(u)
 	if not sab_hexes.is_empty():
 		out.append({"order": &"sabotage_road", "ap": float(get_order_def(&"sabotage_road").get("ap", 2.0)), "ammo": 0, "valid_targets": sab_hexes})
+	var mine_hexes: Array[Vector2i] = _legal_mine_hexes(u)
+	if not mine_hexes.is_empty():
+		out.append({"order": &"place_mine", "ap": 2.0, "ammo": 0, "valid_targets": mine_hexes})
 	var a_hexes: Array[Vector2i] = []
 	var a_ids: Array[StringName] = []
 	for aid: StringName in _state.map_assets(true):
@@ -674,9 +708,14 @@ func _execute_inner(cmd: Dictionary) -> String:
 				return _cmd_deploy_move(StringName(str(cmd.get("unit", ""))), HexUtil.from_array(cmd.get("to", [0, 0])))
 			"deploy_face":
 				return _cmd_deploy_face(StringName(str(cmd.get("unit", ""))), int(cmd.get("facing", 0)))
+			"place_mine":
+				var du: UnitState = _state.get_unit(StringName(str(cmd.get("unit", ""))))
+				if du == null:
+					return "未知单位"
+				return _cmd_place_mine(du, HexUtil.from_array(cmd.get("hex", [du.hex.x, du.hex.y])), true)
 			"start_battle":
 				return _cmd_start_battle()
-		return "当前处于战前部署阶段，仅允许 deploy_move / deploy_face / start_battle"
+		return "当前处于战前部署阶段，仅允许 deploy_move / deploy_face / place_mine / start_battle"
 	if _state.phase == &"enemy":
 		_enemy_cmds += 1
 		if _enemy_cmds > MAX_ENEMY_COMMANDS:
@@ -702,6 +741,8 @@ func _execute_inner(cmd: Dictionary) -> String:
 			return _cmd_entrench(u)
 		"sabotage_road":
 			return _cmd_sabotage_road(u, HexUtil.from_array(cmd.get("hex", [u.hex.x, u.hex.y])))
+		"place_mine":
+			return _cmd_place_mine(u, HexUtil.from_array(cmd.get("hex", [u.hex.x, u.hex.y])), false)
 		"drag_attach":
 			return _cmd_drag_attach(u, StringName(str(cmd.get("asset", ""))))
 		"drag_release":
@@ -843,6 +884,16 @@ func _cmd_move(u: UnitState, to: Vector2i) -> String:
 		if u.is_dragging():
 			_state.assets[u.dragging]["hex"] = next_h
 		traversed.append(next_h)
+		# M3.2 敌军踩中土造地雷触发引爆
+		if _state.mines.has(next_h):
+			var mine_d: Dictionary = _state.mines[next_h]
+			if StringName(mine_d.get("faction", &"player")) != u.faction:
+				_emit({"type": "unit_moved", "unit": u.id, "path": traversed})
+				traversed = [next_h]
+				triggered_event = true
+				_trigger_mine(next_h, u)
+				if not u.is_active() or u.pinned:
+					break
 		var watchers: Array[UnitState] = _overwatch_watchers_for(u, next_h)
 		if not watchers.is_empty():
 			_emit({"type": "unit_moved", "unit": u.id, "path": traversed})
@@ -1227,6 +1278,87 @@ func _cmd_sabotage_road(u: UnitState, hex: Vector2i) -> String:
 	return ""
 
 
+## M3.2 《抗日地雷战》土造地雷埋设与踩雷引爆
+func _mine_block_reason(u: UnitState, hex: Vector2i, in_deploy: bool) -> String:
+	if u.faction != &"player":
+		return "仅我方连队可埋设土造地雷"
+	if u.mines_left.is_empty():
+		return "未携行土造地雷或已用尽"
+	if not in_deploy:
+		if u.pinned:
+			return "被钉死，不能埋雷"
+		if u.is_dragging():
+			return "拖拽中不能埋雷"
+		if u.ap + 1e-6 < 2.0:
+			return "行动点不足（埋雷需 2 AP）"
+	if not _state.in_bounds(hex) or not _state.is_passable(hex):
+		return "目标格不可通行，无法埋雷"
+	if HexUtil.distance(u.hex, hex) > 1:
+		return "需在同格或相邻格埋设地雷"
+	if _state.mines.has(hex):
+		return "该格已埋设地雷"
+	var occ: UnitState = _state.unit_at(hex)
+	if occ != null and occ.faction != u.faction:
+		return "目标格有敌军占据"
+	return ""
+
+
+func _legal_mine_hexes(u: UnitState, in_deploy: bool = false) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if u.mines_left.is_empty():
+		return out
+	for h: Vector2i in HexUtil.hexes_in_range(u.hex, 1):
+		if _mine_block_reason(u, h, in_deploy) == "":
+			out.append(h)
+	return out
+
+
+func _cmd_place_mine(u: UnitState, hex: Vector2i, in_deploy: bool) -> String:
+	var why: String = _mine_block_reason(u, hex, in_deploy)
+	if why != "":
+		return why
+	if not in_deploy:
+		u.ap = maxf(0.0, snappedf(u.ap - 2.0, 0.01))
+	var kind: String = str(u.mines_left.pop_front())
+	var acc_defs: Dictionary = BaseManager.equipment_data().get("accessories", {})
+	var mdef: Dictionary = acc_defs.get(kind, {}) if acc_defs.get(kind, {}) is Dictionary else {}
+	_state.mines[hex] = {
+		"kind": kind,
+		"faction": u.faction,
+		"kills": int(mdef.get("kills", 1)),
+		"suppressions": int(mdef.get("suppressions", 2)),
+		"vehicle_bonus_kills": int(mdef.get("vehicle_bonus_kills", 0)),
+		"burns_sorghum": bool(mdef.get("burns_sorghum", false)),
+	}
+	_emit({"type": "mine_placed", "unit": u.id, "hex": hex, "kind": kind})
+	return ""
+
+
+func _trigger_mine(hex: Vector2i, victim: UnitState) -> void:
+	if not _state.mines.has(hex):
+		return
+	var m: Dictionary = _state.mines[hex]
+	_state.mines.erase(hex)
+	var k_req: int = int(m.get("kills", 1))
+	if victim.has_tag(&"vehicle"):
+		k_req += int(m.get("vehicle_bonus_kills", 0))
+	var s_req: int = int(m.get("suppressions", 2))
+	var actual_k: int = victim.apply_step_kills(k_req)
+	if actual_k > 0:
+		_emit({"type": "unit_damaged", "unit": victim.id, "strength": victim.strength, "steps_killed": actual_k})
+	if s_req > 0 and victim.total_steps() > 0:
+		_apply_step_suppression(victim, s_req)
+	if bool(m.get("burns_sorghum", false)) and _state.terrain_at(hex) == "S":
+		var burnt: String = str(_state.terrain_info(hex).get("burnt_to", "S_BURNT"))
+		_state.terrain[hex] = burnt
+		_emit({"type": "terrain_changed", "hex": hex, "code": burnt})
+	_emit({"type": "mine_triggered", "hex": hex, "target": victim.id, "kind": str(m.get("kind", "stone_mine")), "kills": actual_k, "suppressions": s_req})
+	if _state.alert == 0:
+		_add_alert(1)
+	if victim.total_steps() <= 0:
+		_destroy_unit(victim, "mine", null)
+
+
 func _cmd_hold(u: UnitState) -> String:
 	var od: Dictionary = get_order_def(&"hold")
 	var min_ap: float = float(od.get("rest_min_ap", 2.0))
@@ -1378,6 +1510,18 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 						v += int(tmd[key])
 				if v != 0:
 					out.append({"label": "连长·%s" % str(trd.get("label", trd.get("id", "词条"))), "value": v})
+	# M3.2 连队携行配件被动偏移（三八式步枪/佐官刀/望远镜/手榴弹）
+	if not u.equipment.is_empty():
+		var acc_defs: Dictionary = BaseManager.equipment_data().get("accessories", {})
+		for eq_id: String in u.equipment:
+			var adef: Variant = acc_defs.get(eq_id, null)
+			if not (adef is Dictionary):
+				continue
+			var ob: Variant = (adef as Dictionary).get("order_bonus", {})
+			if ob is Dictionary and (ob as Dictionary).has(String(order)):
+				var bv: int = int((ob as Dictionary)[String(order)])
+				if bv != 0:
+					out.append({"label": "携行·%s" % str((adef as Dictionary).get("name", eq_id)), "value": bv})
 	var mv: Dictionary = _mod_def("veterancy", 1, "老兵")
 	var vthr: int = int(mv["threshold"]) if int(mv["threshold"]) > 0 else 2
 	if u.veterancy >= vthr:
@@ -1571,7 +1715,14 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 	# 警戒
 	if not is_overwatch:
 		if u.faction == &"player":
-			_add_alert(int(od.get("alert", 0)))
+			var alert_add: int = int(od.get("alert", 0))
+			if alert_add > 0 and not u.equipment.is_empty():
+				var acc_defs2: Dictionary = BaseManager.equipment_data().get("accessories", {})
+				for eq2: String in u.equipment:
+					var ad2: Variant = acc_defs2.get(eq2, null)
+					if ad2 is Dictionary:
+						alert_add = maxi(0, alert_add - int((ad2 as Dictionary).get("alert_reduction", 0)))
+			_add_alert(alert_add)
 		elif _state.alert == 0:
 			_add_alert(1)
 	elif _state.alert == 0:
@@ -1753,7 +1904,12 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 					item = str(d)
 				if item == "":
 					continue
-				for _ci: int in range(cnt):
+				var drop_packs: int = cnt
+				if item == "rifle_ammo":
+					drop_packs = clampi(ceili(float(cnt) / 150.0), 1, 3)
+				elif item == "grenades":
+					drop_packs = 1
+				for _ci: int in range(drop_packs):
 					_loot_drops.append(item)
 				var idef: Variant = _items.get(item, {})
 				var iname: String = str((idef as Dictionary).get("name", item)) if idef is Dictionary else item
@@ -1765,12 +1921,21 @@ func _on_enemy_destroyed(t: UnitState, killer: UnitState) -> void:
 			_set_objective(oid, &"completed")
 
 
+func _primary_objective_id() -> StringName:
+	for oid: StringName in _state.objectives.keys():
+		if StringName(_state.objectives[oid].get("type", &"")) == &"primary":
+			return oid
+	return PRIMARY_OBJECTIVE
+
+
 func _set_objective(oid: StringName, new_state: StringName) -> void:
 	var o: Dictionary = _state.objectives.get(oid, {})
 	if o.is_empty():
 		return
 	o["state"] = new_state
 	_emit({"type": "objective_updated", "id": oid, "state": new_state, "progress": o["progress"], "count": o["count"]})
+	if oid == _primary_objective_id() and new_state == &"completed":
+		_open_extraction()
 
 
 func _open_extraction() -> void:
@@ -1852,8 +2017,8 @@ func _cmd_drag_release(u: UnitState) -> String:
 func _carries_primary(u: UnitState) -> bool:
 	if not u.is_dragging():
 		return false
-	var prim: Dictionary = _state.objectives.get(PRIMARY_OBJECTIVE, {})
-	if prim.is_empty():
+	var prim: Dictionary = _state.objectives.get(_primary_objective_id(), {})
+	if prim.is_empty() or str(prim.get("asset", "")) == "":
 		return false
 	return str(_state.assets[u.dragging]["kind"]) == str(prim["asset"])
 
@@ -1911,7 +2076,7 @@ func _do_extract(u: UnitState) -> void:
 					_set_objective(oid, &"completed")
 				else:
 					_emit({"type": "objective_updated", "id": oid, "state": o["state"], "progress": o["progress"], "count": o["count"]})
-	if _state.objective_state(PRIMARY_OBJECTIVE) == &"completed":
+	if _state.objective_state(_primary_objective_id()) == &"completed":
 		_open_extraction()
 
 
@@ -2049,6 +2214,12 @@ func _alert_tick_source_alive() -> bool:
 func _add_alert(n: int) -> void:
 	if n <= 0:
 		return
+	if _alert_buffer > 0:
+		var absorbed: int = mini(_alert_buffer, n)
+		_alert_buffer -= absorbed
+		n -= absorbed
+		if n <= 0:
+			return
 	_state.alert += n
 	_state.alert_peak = maxi(_state.alert_peak, _state.alert)
 	_emit({"type": "alert_changed", "alert": _state.alert})
@@ -2134,7 +2305,7 @@ func _finish() -> void:
 		if StringName(st.objectives[oid]["state"]) == &"active":
 			_set_objective(oid, &"failed")
 	var result: StringName = &"defeat"
-	if st.objective_state(PRIMARY_OBJECTIVE) == &"completed":
+	if st.objective_state(_primary_objective_id()) == &"completed":
 		result = &"victory"
 	else:
 		for oid2: StringName in st.objectives.keys():
@@ -2165,6 +2336,7 @@ func build_settlement_report() -> BattleSettlementReport:
 			"start_steps": u.start_steps, "end_steps": u.total_steps(),
 			"status": String(u.status), "commander_fate": String(u.commander_fate),
 			"commander": str(u.commander.get("name", "")), "ammo": u.ammo,
+			"mines_left": u.mines_left.duplicate(),
 		})
 	for a: Dictionary in st.assets_extracted:
 		r.assets_extracted.append({"asset": String(a["asset"]), "kind": str(a["kind"]), "name": str(a["name"]), "by": String(a["by"])})

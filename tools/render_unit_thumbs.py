@@ -19,16 +19,18 @@ OUT_DIR = REPO_ROOT / "assets" / "ui" / "unit_thumbs"
 
 # Per-slug yaw override (deg) so every miniature faces heroically toward bottom-right / front-right 3/4 view
 YAW_DEGS = {
-    "eighth_route_infantry": -28.0,
+    "eighth_route_infantry": -40.0,
     "dadao_assault": -25.0,
     "hmg_team": -32.0,
-    "jp_infantry_squad": 28.0,
+    "jp_infantry_squad": -140.0,
     "jp_supply_truck": 35.0,
     "jp_sidecar_moto": 35.0,
     "type92_infantry_gun": -35.0,
     "jp_brick_blockhouse": -30.0,
     "supply_ammo_crate": -30.0,
     "loess_village_house": -32.0,
+    "improvised_landmine": -35.0,
+    "entrench_sandbags": -35.0,
 }
 
 

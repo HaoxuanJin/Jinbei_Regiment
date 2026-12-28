@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generator": "Tripo 3D v3 Multiview + Blender 4.2 (tools/tripo_multiview_pipeline.py)",
-  "updated_at": "2026-12-23T08:08:36.834825+00:00",
+  "updated_at": "2026-12-24T09:55:39.091401+00:00",
   "assets": {
     "hmg_team": {
       "slug": "hmg_team",
@@ -74,9 +74,9 @@
       "glb_res_path": "res://assets/models/tripo/jp_infantry_squad/jp_infantry_squad.glb",
       "relative_glb_path": "jp_infantry_squad/jp_infantry_squad.glb",
       "preview_file": "jp_infantry_squad/preview.webp",
-      "sha256": "629bfc509c89b9a79940a82ec09f548a21696f479abe77a570f641bccebbb489",
-      "byte_size": 715372,
-      "face_limit": 12000,
+      "sha256": "a5882d321275d55af3c80f07eafcdc27e765b58799f9ca69a9eee48774a3ef6f",
+      "byte_size": 760812,
+      "face_limit": 14000,
       "gltf_info": {
         "gltf_version": "2.0",
         "generator": "Khronos glTF Blender I/O v4.2.83",
@@ -86,10 +86,10 @@
         "extensions_required": []
       },
       "pipeline": "multiview_blender",
-      "task_id": "fb3c33f8-fcfa-4c27-8730-e4729f517466",
+      "task_id": null,
       "model": "v3.0-20250812",
-      "prompt": "1939 Imperial Japanese Army infantry soldier aiming Arisaka bolt-action rifle forward, khaki mustard-tan wool uniform, Type 90 steel helmet, leather cartridge pouches, canvas pack, cloth puttees, advancing firing stance, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T08:04:17.930538+00:00"
+      "prompt": "1939 Imperial Japanese Army infantry soldier in advancing aiming combat stance leaning forward with Arisaka bolt-action rifle and fixed bayonet extended diagonally forward, mustard-khaki wool uniform, Type 90 olive-tan steel helmet, compact canvas field pack, leather cartridge pouches, cloth puttees, photorealistic Unreal Engine 5 WWII military game asset, strict 1:7.5 realistic proportions, crisp weathered matte PBR, zero toy/miniature look, 1939 WWII North China front, muted earthy historical colors, single isolated model, flat bottom, no base pedestal, no text",
+      "archived_at": "2026-12-24T09:55:39.073820+00:00"
     },
     "eighth_route_infantry": {
       "slug": "eighth_route_infantry",
@@ -103,9 +103,9 @@
       "glb_res_path": "res://assets/models/tripo/eighth_route_infantry/eighth_route_infantry.glb",
       "relative_glb_path": "eighth_route_infantry/eighth_route_infantry.glb",
       "preview_file": "eighth_route_infantry/preview.webp",
-      "sha256": "2664983de1a1c2dfe9552971ba63ceec028897fd34b01fd0db35588651cb31c4",
-      "byte_size": 706132,
-      "face_limit": 12000,
+      "sha256": "92cce0091bd7b2256777cd9f462fdca9ffaeebd3c65bd46e4933b2fd72a11954",
+      "byte_size": 763080,
+      "face_limit": 14000,
       "gltf_info": {
         "gltf_version": "2.0",
         "generator": "Khronos glTF Blender I/O v4.2.83",
@@ -115,10 +115,10 @@
         "extensions_required": []
       },
       "pipeline": "multiview_blender",
-      "task_id": "4bc1f7a7-8404-47c9-b639-ac15fce6c6a0",
+      "task_id": null,
       "model": "v3.0-20250812",
-      "prompt": "1939 Eighth Route Army Chinese infantry soldier advancing with bolt-action rifle and fixed bayonet, faded slate grey-blue cotton uniform, octagonal peaked cap, cloth puttees, canvas ammunition bandolier, dynamic forward march pose, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
-      "archived_at": "2026-12-23T08:02:32.173662+00:00"
+      "prompt": "1939 Eighth Route Army Chinese infantry soldier advancing with bolt-action rifle and fixed bayonet, faded slate grey-blue cotton uniform, octagonal peaked cap, cloth puttees, canvas ammunition bandolier, dynamic forward march pose, photorealistic Unreal Engine 5 WWII military game asset, strict 1:7.5 realistic proportions, crisp weathered matte PBR, zero toy/miniature look, 1939 WWII North China front, muted earthy historical colors, single isolated model, flat bottom, no base pedestal, no text",
+      "archived_at": "2026-12-24T09:55:39.091401+00:00"
     },
     "jp_supply_truck": {
       "slug": "jp_supply_truck",
@@ -294,6 +294,64 @@
       "model": "v3.0-20250812",
       "prompt": "1939 North China Shanxi loess plateau adobe farmhouse courtyard, thick rammed-earth ochre mud walls, arched wooden doorway, low enclosing courtyard wall, weathered grey clay tile sloped roof, rural village compound, hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
       "archived_at": "2026-12-23T08:06:24.114577+00:00"
+    },
+    "entrench_sandbags": {
+      "slug": "entrench_sandbags",
+      "display_name": "沙袋散兵坑工事",
+      "category": "tactical_prop",
+      "replaces": [
+        "entrench_ring"
+      ],
+      "target_height_m": 0.28,
+      "facing_yaw_deg": 0.0,
+      "glb_res_path": "res://assets/models/tripo/entrench_sandbags/entrench_sandbags.glb",
+      "relative_glb_path": "entrench_sandbags/entrench_sandbags.glb",
+      "preview_file": null,
+      "sha256": "5437f03f88ff560ea5afaa424e31e23404138e5840c1baf4a5640fa01c4d123e",
+      "byte_size": 729032,
+      "face_limit": 10000,
+      "gltf_info": {
+        "gltf_version": "2.0",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
+        "meshes_count": 1,
+        "materials_count": 1,
+        "nodes_count": 2,
+        "extensions_required": []
+      },
+      "pipeline": "multiview_blender",
+      "task_id": null,
+      "model": "v3.0-20250812",
+      "prompt": "1939 WWII North China battlefield low curved semicircular C-shaped burlap sandbag and compacted loess earth foxhole parapet emplacement, stacked weathered khaki-tan burlap sandbags packed with dry ochre earth and wooden stakes, open flat center, photorealistic Unreal Engine 5 WWII military game asset, strict 1:7.5 realistic proportions, crisp weathered matte PBR, zero toy/miniature look, 1939 WWII North China front, muted earthy historical colors, single isolated model, flat bottom, no base pedestal, no text",
+      "archived_at": "2026-12-24T09:55:38.941092+00:00"
+    },
+    "improvised_landmine": {
+      "slug": "improvised_landmine",
+      "display_name": "晋北石雷绊雷阵",
+      "category": "tactical_prop",
+      "replaces": [
+        "placed_mine"
+      ],
+      "target_height_m": 0.24,
+      "facing_yaw_deg": 0.0,
+      "glb_res_path": "res://assets/models/tripo/improvised_landmine/improvised_landmine.glb",
+      "relative_glb_path": "improvised_landmine/improvised_landmine.glb",
+      "preview_file": null,
+      "sha256": "33767d924bec4bf632ba3a5a673e3fac19c30da7c8567ef46ea34161b4fdbf61",
+      "byte_size": 679252,
+      "face_limit": 8000,
+      "gltf_info": {
+        "gltf_version": "2.0",
+        "generator": "Khronos glTF Blender I/O v4.2.83",
+        "meshes_count": 1,
+        "materials_count": 1,
+        "nodes_count": 2,
+        "extensions_required": []
+      },
+      "pipeline": "multiview_blender",
+      "task_id": null,
+      "model": "v3.0-20250812",
+      "prompt": "1939 WWII North China guerrilla improvised stone landmine and wooden box explosive charge bundle resting on low flat mound of dry loess earth, rough grey carved stone mine casing with iron fuze pin, hemp rope binding, short wooden tripwire stakes beside small canvas satchel charge, photorealistic Unreal Engine 5 WWII military game asset, strict 1:7.5 realistic proportions, crisp weathered matte PBR, zero toy/miniature look, 1939 WWII North China front, muted earthy historical colors, single isolated model, flat bottom, no base pedestal, no text",
+      "archived_at": "2026-12-24T09:55:38.982685+00:00"
     }
   }
 }

@@ -48,6 +48,9 @@ var stragglers: Dictionary = {}               # StringName -> {id, faction, hex:
 var pows_captured: int = 0
 var stragglers_rallied: int = 0
 var intel_reveals: Array[Dictionary] = []     # [{source, round, kind, target_units, hexes, summary}]
+## M3.2 土造地雷（Vector2i -> {kind, faction, kills, suppressions, vehicle_bonus_kills, burns_sorghum}）与缺粮状态
+var mines: Dictionary = {}
+var starving: bool = false
 
 
 # ---------------- 地图查询 ----------------

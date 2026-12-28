@@ -144,6 +144,7 @@ func _build_scene_nodes() -> void:
 	)
 	hud.restart_pressed.connect(func() -> void: start_battle(seed_value + 1, true))
 	hud.title_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
+	hud.base_hub_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/base_hub.tscn"))
 
 
 func _on_settings_changed() -> void:
@@ -164,9 +165,16 @@ func start_battle(p_seed: int, in_deploy: bool = true) -> void:
 	_clear_pieces()
 	if hud != null and hud.plate_layer != null:
 		hud.plate_layer.clear_all()
-	level_data = _load_json(LEVEL_PATH)
+	var lv_path: String = LevelLoader.level_path_for_id(ViewSettings.active_level_id) if ViewSettings.active_level_id != "" else LEVEL_PATH
+	level_data = _load_json(lv_path)
+	if level_data.is_empty():
+		level_data = _load_json(LEVEL_PATH)
 	var rng: SimRng = SimRng.new(seed_value)
-	var ctx: BaseSupportContext = BaseSupportContext.make_default(rng)
+	var ctx: BaseSupportContext = null
+	if ViewSettings.campaign != null and not ViewSettings.deployed_unit_ids.is_empty():
+		ctx = BaseManager.build_battle_context(ViewSettings.campaign, ViewSettings.deployed_unit_ids)
+	if ctx == null or ctx.units.is_empty():
+		ctx = BaseSupportContext.make_default(rng)
 	sim = BattleSim.create(level_data, ctx, seed_value, in_deploy)
 	var state: BattleState = sim.get_state()
 	_build_from_state(state)
@@ -225,6 +233,7 @@ func _build_from_state(state: BattleState) -> void:
 	for h: Vector2i in state.terrain.keys():
 		board.set_terrain(h, str(state.terrain[h]))
 	board.sync_wrecks(state.wrecks)
+	board.sync_mines(state.mines)
 	for id: StringName in state.unit_order:
 		var u: UnitState = state.units[id]
 		if u.is_active():
@@ -303,6 +312,7 @@ func _asset_world_pos(aid: StringName, a: Dictionary) -> Vector3:
 func _sync_all_pieces() -> void:
 	var state: BattleState = sim.get_state()
 	board.sync_wrecks(state.wrecks)
+	board.sync_mines(state.mines)
 	for id: StringName in state.unit_order:
 		var u: UnitState = state.units[id]
 		if u.is_active():
@@ -313,7 +323,8 @@ func _sync_all_pieces() -> void:
 			p.visible = true
 			if u.has_facing:
 				p.set_facing_dir_index(u.facing, true)
-			p.sync_steps(u.steps)
+			p.sync_steps(u.steps, u.pinned)
+			p.ground_squad_to_board(board)
 			p.set_entrenched(u.entrenched)
 			p.set_overwatch(u.overwatch)
 			p.set_selected(id == selected_unit)
@@ -434,6 +445,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_R:
 					if sim != null and sim.get_state().phase == &"deployment":
 						_on_deploy_rotate_pressed()
+						get_viewport().set_input_as_handled()
+						return
+				KEY_M:
+					if sim != null and selected_unit != &"" and not _find_legal_order(&"place_mine").is_empty():
+						_on_order_selected(&"place_mine")
 						get_viewport().set_input_as_handled()
 						return
 				KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
@@ -611,7 +627,7 @@ func _on_hover_changed(picked: Dictionary) -> void:
 			hud.show_hover_bubble(mp, "[color=#ff7755]视线受阻[/color]\n" + _build_terrain_hover_bubble(h))
 			hud.set_tip("视线受阻：该格被高粱地/村院或砖石炮楼遮挡")
 			return
-	TacticalCursor.apply(&"engineer" if active_order == &"sabotage_road" else &"default")
+	TacticalCursor.apply(&"engineer" if (active_order == &"sabotage_road" or active_order == &"place_mine") else &"default")
 	var def_b3: int = absi(state.cover_at(h)) + (1 if state.has_wreck(h) else 0)
 	var base_info: String = "%s（防御 +%d）" % [state.terrain_name(h), def_b3]
 	if state.has_wreck(h):
@@ -674,6 +690,8 @@ func _build_friendly_hover_bubble(u: UnitState) -> String:
 		st_tags.append("[color=#f2bf52]警戒[/color]")
 	if u.entrenched:
 		st_tags.append("[color=#80d870]掘壕(防+1)[/color]")
+	if not u.mines_left.is_empty():
+		st_tags.append("[color=#f2bf52]携雷×%d[/color]" % u.mines_left.size())
 	if u.is_dragging():
 		st_tags.append("[color=#f2bf52]拖拽中[/color]")
 	elif not u.has_fired and state.is_concealing(u.hex):
@@ -732,6 +750,9 @@ func _build_terrain_hover_bubble(h: Vector2i) -> String:
 		flags.append("可掘壕(+1防)")
 	if state.is_extraction_hex(h):
 		flags.append("[color=#70e070]撤离区[/color]")
+	if state.mines.has(h):
+		var md: Dictionary = state.mines[h] if state.mines[h] is Dictionary else {}
+		flags.append("[color=#f2bf52]已埋：%s[/color]" % _mine_kind_label(str(md.get("kind", "stone_mine"))))
 	var lines: Array[String] = []
 	lines.append("[color=#f2bf52]%s[/color]  防御 +%d%s · 通行 %s AP" % [tname, def_b, wreck_s, UnitCard.fmt_ap(mv)])
 	if not flags.is_empty():
@@ -790,8 +811,14 @@ func _handle_left_click() -> void:
 	var state: BattleState = sim.get_state()
 	var clicked_uid: StringName = picked.get("unit_id", &"")
 	var clicked_hex: Vector2i = picked.get("hex", Vector2i(-999, -999))
-	# 0) 战前部署期点击：选我方单位或部署/互换到绿色部署格
+	# 0) 战前部署期点击：若处于埋雷模式则优先埋雷，否则选我方单位或部署/互换到绿色部署格
 	if state.phase == &"deployment":
+		if active_order == &"place_mine" and selected_unit != &"":
+			var em_dep: Dictionary = _find_legal_order(&"place_mine")
+			var mhexes_dep: Array = em_dep.get("valid_targets", [])
+			if mhexes_dep.has(clicked_hex):
+				_execute_cmd({"type": "place_mine", "unit": selected_unit, "hex": [clicked_hex.x, clicked_hex.y]})
+				return
 		if selected_unit != &"" and state.deploy_hexes.has(clicked_hex):
 			var su_d: UnitState = state.get_unit(selected_unit)
 			if su_d != null and su_d.hex != clicked_hex:
@@ -822,12 +849,18 @@ func _handle_left_click() -> void:
 		if tid != &"":
 			_open_attack_preview(selected_unit, active_order, tid)
 			return
-	# 2) 若处于破坏公路选格状态
+	# 2) 若处于破坏公路或埋设土雷选格状态
 	if active_order == &"sabotage_road" and selected_unit != &"":
 		var es: Dictionary = _find_legal_order(&"sabotage_road")
 		var vhexes: Array = es.get("valid_targets", [])
 		if vhexes.has(clicked_hex):
 			_execute_cmd({"type": "sabotage_road", "unit": selected_unit, "hex": clicked_hex})
+			return
+	if active_order == &"place_mine" and selected_unit != &"":
+		var em: Dictionary = _find_legal_order(&"place_mine")
+		var mhexes: Array = em.get("valid_targets", [])
+		if mhexes.has(clicked_hex):
+			_execute_cmd({"type": "place_mine", "unit": selected_unit, "hex": [clicked_hex.x, clicked_hex.y]})
 			return
 	# 3) 若处于挂钩拖拽选资产状态
 	if active_order == &"drag_attach" and selected_unit != &"":
@@ -967,6 +1000,13 @@ func _on_order_selected(oid: StringName) -> void:
 				return
 			active_order = oid
 			hud.set_tip("点击黄框高亮的公路格执行破坏公路（车辆不可通行）")
+		&"place_mine":
+			if active_order == &"place_mine":
+				active_order = &"move" if not _find_legal_order(&"move").is_empty() else &""
+				hud.set_tip("已取消埋雷选格")
+			else:
+				active_order = oid
+				hud.set_tip("点击黄色高亮格埋设土雷（部署阶段 0 AP / 战斗阶段 2 AP）")
 		&"drag_attach":
 			var entry: Dictionary = _find_legal_order(&"drag_attach")
 			var aids: Array = entry.get("asset_ids", [])
@@ -1103,6 +1143,9 @@ func _refresh_highlights() -> void:
 			var bh_los: Array = bh_r.get("in_range_los", [])
 			if not bh_los.is_empty():
 				board.show_hexes("enemy_range", bh_los, "fill", 0.03)
+		if active_order == &"place_mine" and selected_unit != &"":
+			var em_d: Dictionary = _find_legal_order(&"place_mine")
+			board.show_hexes("sabotage", em_d.get("valid_targets", []), "fill", 0.045)
 		return
 	# 1) 敌方火力网热力层（V 开关）
 	if show_threat_map:
@@ -1148,6 +1191,9 @@ func _refresh_highlights() -> void:
 	elif active_order == &"sabotage_road":
 		var es: Dictionary = _find_legal_order(&"sabotage_road")
 		board.show_hexes("sabotage", es.get("valid_targets", []), "fill", 0.04)
+	elif active_order == &"place_mine":
+		var em: Dictionary = _find_legal_order(&"place_mine")
+		board.show_hexes("sabotage", em.get("valid_targets", []), "fill", 0.04)
 	elif active_order in ATTACK_ORDERS:
 		var rinfo2: Dictionary = sim.get_attack_range_info(selected_unit, active_order)
 		var los_h: Array = rinfo2.get("in_range_los", [])
@@ -1252,6 +1298,16 @@ func _hitstop(ms: int) -> void:
 func _unit_name(uid: StringName) -> String:
 	var u: UnitState = sim.get_state().get_unit(uid)
 	return u.name if u != null else String(uid)
+
+
+func _mine_kind_label(kind: String) -> String:
+	match kind:
+		"stone_mine":
+			return "土造石雷"
+		"tripwire_mine":
+			return "绊发破甲雷"
+		_:
+			return "土造地雷"
 
 
 func _play_one_event(ev: Dictionary) -> void:
@@ -1359,14 +1415,16 @@ func _play_one_event(ev: Dictionary) -> void:
 				p.anim_hit_shake()
 				var u: UnitState = state.get_unit(uid2)
 				if u != null and not u.steps.is_empty():
-					p.sync_steps(u.steps)
+					p.sync_steps(u.steps, u.pinned)
+					p.ground_squad_to_board(board)
 		"unit_suppressed":
 			var uid3: StringName = StringName(ev.get("unit", &""))
 			var pinned: bool = bool(ev.get("pinned", false))
 			if unit_pieces.has(uid3):
 				var u3: UnitState = state.get_unit(uid3)
 				if u3 != null and not u3.steps.is_empty():
-					(unit_pieces[uid3] as Piece).sync_steps(u3.steps)
+					(unit_pieces[uid3] as Piece).sync_steps(u3.steps, u3.pinned)
+					(unit_pieces[uid3] as Piece).ground_squad_to_board(board)
 				if pinned:
 					fx.popup((unit_pieces[uid3] as Piece).position + Vector3(0, 1.0, 0), "钉死！", Color(1.0, 0.35, 0.25), 54, 1.2)
 					hud.push_log("[color=#ff7755]%s 被压制钉死！[/color]" % _unit_name(uid3))
@@ -1398,6 +1456,43 @@ func _play_one_event(ev: Dictionary) -> void:
 		"wreck_spawned":
 			board.sync_wrecks(state.wrecks)
 			hud.push_log("[color=#c0a070]车辆残骸阻断公路，步兵在此获防御 +1[/color]")
+		"mine_placed":
+			var mp_u: StringName = StringName(ev.get("unit", &""))
+			var mp_h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
+			var mp_kind: String = str(ev.get("kind", "stone_mine"))
+			var mp_name: String = _mine_kind_label(mp_kind)
+			board.sync_mines(state.mines)
+			Sfx.play(&"dig")
+			if board.has_hex(mp_h):
+				var mp_pos: Vector3 = board.hex_top(mp_h)
+				if not _skip_requested:
+					fx.dust_ring(mp_pos)
+				fx.popup(mp_pos + Vector3(0, 0.80, 0), "埋设%s" % mp_name, Color(0.95, 0.78, 0.30), 46, 1.1)
+			hud.push_log("[color=#e0b860]【埋设地雷】%s 在阵地埋设了%s[/color]" % [_unit_name(mp_u), mp_name])
+		"mine_triggered":
+			var mt_h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
+			var mt_tgt: StringName = StringName(ev.get("target", &""))
+			var mt_kind: String = str(ev.get("kind", "stone_mine"))
+			var mt_name: String = _mine_kind_label(mt_kind)
+			var mt_k: int = int(ev.get("kills", 0))
+			var mt_s: int = int(ev.get("suppressions", 0))
+			board.sync_mines(state.mines)
+			if board.has_hex(mt_h):
+				var mt_pos: Vector3 = board.hex_top(mt_h)
+				if not _skip_requested:
+					cam_rig.look_at_point(mt_pos)
+					cam_rig.add_shake(0.65)
+					fx.explosion(mt_pos, true)
+				else:
+					Sfx.play(&"explosion")
+				var pop_txt: String = "踩雷！灭%d 压%d" % [mt_k, mt_s] if (mt_k > 0 or mt_s > 0) else "踩雷引爆！"
+				fx.popup(mt_pos + Vector3(0, 1.05, 0), pop_txt, Color(1.0, 0.38, 0.20), 58, 1.35)
+			else:
+				Sfx.play(&"explosion")
+			if unit_pieces.has(mt_tgt):
+				(unit_pieces[mt_tgt] as Piece).anim_hit_shake()
+			hud.push_log("[color=#ff6644]【地雷引爆】%s 触发%s：消灭 %d 步，压制 %d 步！[/color]" % [_unit_name(mt_tgt), mt_name, mt_k, mt_s])
+			await _wait(0.50)
 		"terrain_changed":
 			var h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
 			var code: String = str(ev.get("code", "V"))
@@ -1666,6 +1761,11 @@ func _anim_attack(ev: Dictionary) -> void:
 func _show_settlement() -> void:
 	var report: BattleSettlementReport = sim.build_settlement_report()
 	var saved: String = report.save_to_user()
+	if ViewSettings.campaign != null:
+		ViewSettings.last_settlement_summary = BaseManager.apply_battle_settlement(
+			ViewSettings.campaign, report, ViewSettings.deployed_unit_ids
+		)
+		SaveManager.save_campaign(ViewSettings.campaign, "autosave")
 	var labels: Dictionary = {}
 	var unames: Dictionary = {}
 	var state: BattleState = sim.get_state()

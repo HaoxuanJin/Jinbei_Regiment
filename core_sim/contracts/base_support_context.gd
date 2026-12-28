@@ -7,6 +7,7 @@ const COMMANDER_GENERATOR_PATH: String = "res://core_sim/meta/commander_generato
 var units: Array[UnitLoadout] = []
 var supplies: Dictionary = {}
 var alert_modifier: int = 0
+var starving: bool = false      # M3 根据地缺粮标记：开局全团挂 1 步压制惩罚
 
 
 ## M1 默认：四个单位 + 程序化连长（CommanderGenerator 由 content 提供；缺失时用占位连长）
@@ -39,7 +40,7 @@ func to_dict() -> Dictionary:
 	var arr: Array = []
 	for u: UnitLoadout in units:
 		arr.append(u.to_dict())
-	return {"units": arr, "supplies": supplies.duplicate(true), "alert_modifier": alert_modifier}
+	return {"units": arr, "supplies": supplies.duplicate(true), "alert_modifier": alert_modifier, "starving": starving}
 
 
 static func from_dict(d: Dictionary) -> BaseSupportContext:
@@ -52,4 +53,5 @@ static func from_dict(d: Dictionary) -> BaseSupportContext:
 	var s: Variant = d.get("supplies", {})
 	ctx.supplies = (s as Dictionary).duplicate(true) if s is Dictionary else {}
 	ctx.alert_modifier = int(d.get("alert_modifier", 0))
+	ctx.starving = bool(d.get("starving", false))
 	return ctx

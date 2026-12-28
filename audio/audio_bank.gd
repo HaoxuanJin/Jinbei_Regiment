@@ -148,6 +148,10 @@ static func event_sound(ev: Dictionary) -> StringName:
 			return &"piece_place"
 		"unit_entrenched":
 			return &"dig"
+		"mine_placed":
+			return &"dig"
+		"mine_triggered":
+			return &"explosion"
 		"wreck_spawned":
 			return &"explosion"
 		"reinforcement_delayed":

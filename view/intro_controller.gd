@@ -119,4 +119,7 @@ func _go_battle() -> void:
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	ViewSettings.start_in_deployment = true
-	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	if ViewSettings.campaign != null:
+		get_tree().change_scene_to_file("res://scenes/base_hub.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/battle.tscn")

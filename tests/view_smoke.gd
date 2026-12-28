@@ -19,6 +19,9 @@ func _ready() -> void:
 	_test_m28_layout_and_tooltips()
 	_test_settings_and_templates()
 	_test_battle_controller_replay()
+	ModelLibrary.clear_cache()
+	Sfx.reset()
+	await get_tree().process_frame
 	if _fails.is_empty():
 		print("=== VIEW SMOKE PASS ===")
 		get_tree().quit(0)
@@ -208,8 +211,87 @@ func _test_battle_controller_replay() -> void:
 	_chk(not bc.cam_rig.input_enabled, "camera input disabled while modal open")
 	bc.hud.settlement.visible = false
 
+	# 4b) M3.2 土造地雷 3D 渲染、部署/战斗按钮、事件回放与 HUD 计数
+	_chk(BattleHUD.ORDER_NAMES.get(&"place_mine", "") == "埋雷", "BattleHUD.ORDER_NAMES has place_mine")
+	_chk(AudioBank.event_sound({"type": "mine_placed"}) == &"dig", "AudioBank maps mine_placed -> dig")
+	_chk(AudioBank.event_sound({"type": "mine_triggered"}) == &"explosion", "AudioBank maps mine_triggered -> explosion")
+	# 4c) M3.5/M3.6 深秋明朗晴空 + 贴地六角网格 + 侵蚀黄土高差/车辙/生态植被 + 3-4 人步兵班组校验
+	_chk(bc.board._grid_mi != null and bc.board._grid_mi.visible, "HexBoard ground-conforming hex grid visible by default")
+	_chk(bool(bc.board._mat_terrain.get_shader_parameter("show_hex_grid")), "Terrain shader show_hex_grid synced true by default")
+	bc.board.set_grid_visible(false)
+	_chk(not bc.board._grid_mi.visible and not bool(bc.board._mat_terrain.get_shader_parameter("show_hex_grid")), "set_grid_visible(false) syncs _grid_mi and shader uniform")
+	bc.board.set_grid_visible(true)
+	# 在真实 l01_convoy_ambush 地形上验证高差层次、弯曲公路车辙、切线/UV2 与 7 层生态 MultiMesh
+	var l01_board: HexBoard = HexBoard.new()
+	add_child(l01_board)
+	var l01_data: Dictionary = LevelLoader.load_level("res://data/levels/l01_convoy_ambush.json")
+	l01_board.build(l01_data["terrain"], [])
+	var h_high: float = l01_board.top_y(HexLayout.offset_to_axial(12, 6))   # B (炮楼高地)
+	var h_loess: float = l01_board.top_y(HexLayout.offset_to_axial(4, 1))   # L (黄土塬)
+	var h_road: float = l01_board.top_y(HexLayout.offset_to_axial(4, 6))    # R (公路)
+	var h_gully: float = l01_board.top_y(HexLayout.offset_to_axial(5, 3))   # G (冲沟)
+	var h_cliff: float = l01_board.top_y(HexLayout.offset_to_axial(3, 0))   # W (陡崖/河谷)
+	_chk(h_high > h_loess + 0.45 and h_loess > h_gully + 0.35 and h_gully > h_cliff, "Loess relief hierarchy H/B > L > G > W verified on l01")
+	_chk(not l01_board._road_segments.is_empty(), "Curving road network segments built on l01")
+	var road_p: Vector3 = HexLayout.axial_to_world(HexLayout.offset_to_axial(4, 6))
+	_chk(l01_board.is_near_road(road_p.x, road_p.z), "is_near_road detects road centerline")
+	var t_arrays: Array = (l01_board._terrain_mi.mesh as ArrayMesh).surface_get_arrays(0)
+	var uv2_arr: PackedVector2Array = t_arrays[Mesh.ARRAY_TEX_UV2] as PackedVector2Array
+	_chk(uv2_arr != null and uv2_arr.size() > 0, "Terrain mesh exports UV2 road coordinates")
+	var bad_uv2: int = 0
+	for uv2_v: Vector2 in uv2_arr:
+		if uv2_v.x < 0.0 or uv2_v.x > 2.01:
+			bad_uv2 += 1
+	_chk(bad_uv2 == 0, "Road UV2.x strictly non-negative and continuous (zero phantom road tris)")
+	_chk(t_arrays[Mesh.ARRAY_TANGENT] != null and (t_arrays[Mesh.ARRAY_TANGENT] as PackedFloat32Array).size() > 0, "Terrain mesh exports analytic tangents")
+	_chk(l01_board._foliage._mm_sorghum != null and l01_board._foliage._mm_shrubs != null and l01_board._foliage._mm_canopies != null and l01_board._foliage._mm_rocks != null, "FoliageLayer spawns sorghum, dry shrubs, autumn canopies, and scree rocks")
+	var canopy_mat: ShaderMaterial = l01_board._foliage._mm_canopies.material_override as ShaderMaterial
+	_chk(canopy_mat != null and canopy_mat.shader != null and canopy_mat.shader.code.contains("local_wind") and canopy_mat.shader.code.contains("sway_base_offset"), "Wind foliage shader uses cohesive world wind and non-shearing canopy sway")
+	l01_board.set_terrain(HexLayout.offset_to_axial(4, 6), "R_BROKEN")
+	l01_board.set_terrain(HexLayout.offset_to_axial(5, 0), "S_BURNT")
+	_chk(l01_board.code_at(HexLayout.offset_to_axial(4, 6)) == "R_BROKEN" and l01_board.code_at(HexLayout.offset_to_axial(5, 0)) == "S_BURNT", "Dynamic set_terrain R_BROKEN & S_BURNT rebuilds cleanly")
+	for extra_lvl: String in ["l02_night_depot", "l03_counter_sweep"]:
+		var edata: Dictionary = LevelLoader.load_level("res://data/levels/%s.json" % extra_lvl)
+		l01_board.build(edata["terrain"], [])
+		_chk(l01_board._terrain_mi != null and not l01_board._road_segments.is_empty(), "%s terrain and curving road build cleanly" % extra_lvl)
+	remove_child(l01_board)
+	l01_board.free()
+	if bc.unit_pieces.has(&"p1"):
+		var p1_piece: Piece = bc.unit_pieces[&"p1"]
+		_chk(p1_piece.is_squad and p1_piece._squad_nodes.size() == 4, "5-step infantry squad capped at 4 realistic soldiers")
+		p1_piece.sync_steps([{"kind": &"inf", "state": &"active"}, {"kind": &"inf", "state": &"suppressed"}], false)
+		_chk(p1_piece._squad_nodes.size() == 2, "squad soldier count tracks surviving steps dynamically")
+		_chk(p1_piece._squad_nodes[1].scale.y < 0.75, "suppressed soldier lowers into crouch posture")
+		p1_piece.sync_steps([{"kind": &"inf", "state": &"suppressed"}, {"kind": &"inf", "state": &"suppressed"}], true)
+		_chk(p1_piece._squad_nodes[0].scale.y < 0.75 and p1_piece._squad_nodes[1].scale.y < 0.75, "pinned squad crouches all soldiers")
+	var u_mine: UnitState = sim.get_state().get_unit(&"p1")
+	if u_mine != null:
+		u_mine.mines_left = ["stone_mine"]
+		u_mine.ap = 6.0
+		u_mine.pinned = false
+		u_mine.overwatch = false
+		bc.select_unit(&"p1")
+		_chk(bc.hud.unit_card._ammo_lb.text.contains("雷×1"), "UnitCard displays mine count badge")
+		_chk(bc._build_friendly_hover_bubble(u_mine).contains("携雷×1"), "Friendly hover bubble shows mine count")
+		var m_hex: Vector2i = u_mine.hex
+		var m_evs: Array[Dictionary] = sim.execute({"type": "place_mine", "unit": &"p1", "hex": [m_hex.x, m_hex.y]})
+		for mev: Dictionary in m_evs:
+			bc._play_one_event(mev)
+		_chk(bc.board._mine_nodes.has(m_hex), "HexBoard renders 3D mine node after mine_placed")
+		_chk(bc.hud.log_rt.get_parsed_text().contains("埋设地雷"), "mine_placed logs Chinese battle message")
+		_chk(bc._build_terrain_hover_bubble(m_hex).contains("土造石雷"), "Terrain hover bubble shows placed mine")
+		sim.get_state().mines.erase(m_hex)
+		bc._play_one_event({"type": "mine_triggered", "hex": m_hex, "target": &"e1", "kind": "stone_mine", "kills": 1, "suppressions": 2})
+		_chk(not bc.board._mine_nodes.has(m_hex), "HexBoard removes 3D mine node after mine_triggered")
+		_chk(bc.hud.log_rt.get_parsed_text().contains("地雷引爆"), "mine_triggered logs Chinese battle message")
+
 	# 5) M2.8 试玩反馈 4 项回归：开局简报弹窗 / ESC 开关设置菜单 / 保存并返回恢复控制 / 返回主标题信号
 	bc.start_battle(4242, true)
+	var dep_u0: UnitState = bc.sim.get_state().get_unit(bc.selected_unit)
+	if dep_u0 != null:
+		dep_u0.mines_left = ["stone_mine"]
+		bc.select_unit(dep_u0.id)
+		_chk(bc.hud.btn_deploy_mine.visible and bc.hud.btn_deploy_mine.text.contains("埋雷×1"), "Deployment bar shows place_mine button for unit carrying mines")
 	_chk(bc.hud.briefing_modal != null and bc.hud.briefing_modal.visible, "start_battle(deploy) auto-opens BriefingModal")
 	_chk(bc._is_modal_open(), "BriefingModal counted as open modal")
 	bc.handle_escape()
@@ -228,3 +310,47 @@ func _test_battle_controller_replay() -> void:
 
 	remove_child(bc)
 	bc.free()
+
+	# 6) M3.4 晋西北根据地整备枢纽（BaseHubController）无头冒烟回归
+	ViewSettings.start_new_campaign(193909)
+	var hub: BaseHubController = BaseHubController.new()
+	add_child(hub)
+	_chk(hub.state != null and hub.state.turn_xun == 1, "BaseHub initialized CampaignState xun 1")
+	_chk(hub._nav_buttons.size() == 7, "BaseHub renders all 7 facility tabs (4 M3 + 3 M4)")
+	for tab: String in ["hq_cave", "drill_ground", "arsenal", "hospital", "academy"]:
+		hub.active_tab = tab
+		hub._refresh_all()
+	# 回归校验：操练场 accessories 装配按钮 + 军械库 Lv2 门禁 + 野战医院用药补员 + 中文设施描述
+	hub.active_tab = "drill_ground"
+	hub._refresh_all()
+	var dg_texts: String = _collect_texts(hub._content_box)
+	_chk(dg_texts.contains("装配") and dg_texts.contains("土造石雷"), "Drill Ground renders accessory/mine equip buttons")
+	_chk(dg_texts.contains("调["), "Drill Ground renders specialist transfer buttons")
+	hub.active_tab = "arsenal"
+	hub._refresh_all()
+	var ar_texts: String = _collect_texts(hub._content_box)
+	_chk(ar_texts.contains("需工坊 Lv2"), "Arsenal gates Lv2 recipes at Lv1")
+	_chk(ar_texts.contains("不可拆解"), "Arsenal guards non-dismantlable items")
+	hub.active_tab = "hospital"
+	hub._refresh_all()
+	var hp_texts: String = _collect_texts(hub._content_box)
+	_chk(hp_texts.contains("用药补员"), "Hospital renders medicine-assisted reinforce button")
+	hub.active_tab = "hq_cave"
+	hub._refresh_all()
+	var hq_texts: String = _collect_texts(hub._content_box)
+	_chk(hq_texts.contains("最多 4 支连队"), "BaseHub renders facility level desc from levels[lv].desc")
+	_chk(hub.selected_deploy_ids.size() == 4, "BaseHub selects 4 default deploy units at Lv1")
+	remove_child(hub)
+	hub.free()
+	ViewSettings.campaign = null
+
+
+func _collect_texts(n: Node) -> String:
+	var out: String = ""
+	if n is Label:
+		out += (n as Label).text + "\n"
+	elif n is Button:
+		out += (n as Button).text + "\n"
+	for c: Node in n.get_children():
+		out += _collect_texts(c)
+	return out

@@ -20,6 +20,15 @@ static func read_json(path: String) -> Variant:
 	return json.data
 
 
+static func level_path_for_id(level_id: String) -> String:
+	if level_id == "":
+		return DEFAULT_LEVEL
+	var p: String = "res://data/levels/%s.json" % level_id
+	if FileAccess.file_exists(p):
+		return p
+	return DEFAULT_LEVEL
+
+
 static func load_level(path: String = DEFAULT_LEVEL) -> Dictionary:
 	var data: Variant = read_json(path)
 	var level: Dictionary = data if data is Dictionary else SimDefaults.fixture_level()

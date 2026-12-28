@@ -41,6 +41,24 @@ def _find_split(profile: List[float], lo_frac: float, hi_frac: float) -> int:
     n = len(profile)
     lo = int(n * lo_frac)
     hi = int(n * hi_frac)
+    # Find the widest contiguous near-white band (>= 253.0) and return its midpoint;
+    # fallback to peak brightness if no wide white band exists.
+    best_span = (-1, -1)
+    run_start = -1
+    for i in range(lo, hi):
+        if profile[i] >= 253.0:
+            if run_start < 0:
+                run_start = i
+        else:
+            if run_start >= 0:
+                if (i - run_start) > (best_span[1] - best_span[0]):
+                    best_span = (run_start, i)
+                run_start = -1
+    if run_start >= 0 and (hi - run_start) > (best_span[1] - best_span[0]):
+        best_span = (run_start, hi)
+    if best_span[0] >= 0 and (best_span[1] - best_span[0]) >= 4:
+        return (best_span[0] + best_span[1]) // 2
+
     best_i = (lo + hi) // 2
     best_val = -1.0
     for i in range(lo, hi):
@@ -83,8 +101,8 @@ def slice_2x2(sheet_path: Path, out_dir: Path) -> Dict[str, Path]:
     w, h = gray.size
     col_means = [sum(gray.getpixel((x, y)) for y in range(0, h, 4)) / (h / 4.0) for x in range(w)]
     row_means = [sum(gray.getpixel((x, y)) for x in range(0, w, 4)) / (w / 4.0) for y in range(h)]
-    sx = _find_split(col_means, 0.30, 0.70)
-    sy = _find_split(row_means, 0.35, 0.65)
+    sx = _find_split(col_means, 0.22, 0.78)
+    sy = _find_split(row_means, 0.30, 0.70)
     crops = {
         "front": (0, 0, sx, sy),
         "left": (sx, 0, w, sy),
@@ -129,6 +147,58 @@ def upload_file(session: requests.Session, base_url: str, api_key: str, path: Pa
                 continue
             raise
     raise RuntimeError(f"Exhausted upload retries for {path}")
+
+
+def submit_single_image(
+    session: requests.Session,
+    base_url: str,
+    api_key: str,
+    token: str,
+    model_version: str,
+) -> str:
+    url = f"{base_url}/generation/image-to-model"
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    candidates: List[Dict[str, Any]] = [
+        {
+            "model": model_version,
+            "file": {"type": "png", "file_token": token},
+            "texture": True,
+            "pbr": True,
+            "texture_quality": "detailed",
+            "face_limit": 24000,
+        },
+        {
+            "model": model_version,
+            "file": {"file_token": token},
+            "texture": True,
+            "pbr": True,
+            "face_limit": 24000,
+        },
+        {
+            "model": model_version,
+            "file_token": token,
+            "pbr": True,
+        },
+    ]
+    last_err = ""
+    for payload in candidates:
+        for attempt in range(4):
+            resp = session.post(url, headers=headers, json=payload, timeout=60)
+            try:
+                body = resp.json()
+            except Exception:
+                body = {"raw": resp.text[:300]}
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                time.sleep(3.0 * (2**attempt))
+                continue
+            if resp.status_code < 400 and (body.get("code") in (None, 0)):
+                data = body.get("data", body)
+                task_id = data.get("task_id")
+                if task_id:
+                    return str(task_id)
+            last_err = f"({resp.status_code}): {body}"
+            break
+    raise RuntimeError(f"Single-image submit failed {last_err}")
 
 
 def submit_multiview(
@@ -256,6 +326,8 @@ def process_one(
     proxies: Optional[Dict[str, str]],
     max_tex: int,
     jpeg_quality: int,
+    single_image: bool = False,
+    raw_out_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     slug = spec["slug"]
     target_tris = int(spec.get("face_limit", 12000))
@@ -269,19 +341,28 @@ def process_one(
             raw_bytes = raw_glb_override.read_bytes()
         else:
             if sheet_path is None:
-                raise RuntimeError(f"[{slug}] No 2x2 concept sheet found and no --raw-glb override.")
+                raise RuntimeError(f"[{slug}] No concept image/sheet found and no --raw-glb override.")
             if not api_key:
-                raise RuntimeError(f"[{slug}] TRIPO_API_KEY required for multiview generation.")
-            views = slice_2x2(sheet_path, tmp_dir / "views")
+                raise RuntimeError(f"[{slug}] TRIPO_API_KEY required for Tripo v3 generation.")
             sess = requests.Session()
             if proxies:
                 sess.proxies.update(proxies)
-            tokens: Dict[str, str] = {}
-            for k, p in views.items():
-                tokens[k] = upload_file(sess, tp.GLOBAL_BASE_URL, api_key, p)
-            print(f"[{slug}] Uploaded 4 views, submitting multiview-to-model...", flush=True)
-            task_id = submit_multiview(sess, tp.GLOBAL_BASE_URL, api_key, tokens, spec["model"])
-            print(f"[{slug}] Multiview task {task_id} queued, polling...", flush=True)
+            if single_image:
+                padded = _tight_pad_square(Image.open(sheet_path).convert("RGB"), 1024)
+                single_png = tmp_dir / f"{slug}_single.png"
+                padded.save(single_png, "PNG")
+                token = upload_file(sess, tp.GLOBAL_BASE_URL, api_key, single_png)
+                print(f"[{slug}] Uploaded single image, submitting image-to-model...", flush=True)
+                task_id = submit_single_image(sess, tp.GLOBAL_BASE_URL, api_key, token, spec["model"])
+                print(f"[{slug}] Image-to-model task {task_id} queued, polling...", flush=True)
+            else:
+                views = slice_2x2(sheet_path, tmp_dir / "views")
+                tokens: Dict[str, str] = {}
+                for k, p in views.items():
+                    tokens[k] = upload_file(sess, tp.GLOBAL_BASE_URL, api_key, p)
+                print(f"[{slug}] Uploaded 4 views, submitting multiview-to-model...", flush=True)
+                task_id = submit_multiview(sess, tp.GLOBAL_BASE_URL, api_key, tokens, spec["model"])
+                print(f"[{slug}] Multiview task {task_id} queued, polling...", flush=True)
             result = poll_task(sess, tp.GLOBAL_BASE_URL, api_key, task_id, slug)
             model_url, prev_url = tp.extract_output_urls(result)
             raw_bytes = sess.get(model_url, timeout=180).content
@@ -292,6 +373,21 @@ def process_one(
                     preview_bytes = None
 
         deq_bytes = tp.dequantize_glb_bytes(raw_bytes)
+        if raw_out_dir is not None:
+            raw_out_dir.mkdir(parents=True, exist_ok=True)
+            raw_path = raw_out_dir / f"{slug}_raw.glb"
+            tp.atomic_write_bytes(raw_path, deq_bytes)
+            if preview_bytes:
+                tp.atomic_write_bytes(raw_out_dir / f"{slug}_preview.webp", preview_bytes)
+            mb = len(deq_bytes) / (1024.0 * 1024.0)
+            print(f"[{slug}] Staged raw GLB -> {raw_path} ({mb:.2f} MB, task={task_id})", flush=True)
+            return {
+                "slug": slug,
+                "raw_glb": str(raw_path),
+                "task_id": task_id,
+                "byte_size": len(deq_bytes),
+                "pipeline": "single_image_raw" if single_image else "multiview_raw",
+            }
         in_glb = tmp_dir / "in_deq.glb"
         in_glb.write_bytes(deq_bytes)
 
@@ -353,7 +449,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Tripo v3 Multiview + Blender 4.2 Refinement Pipeline (M2.5)")
     ap.add_argument("--catalog", type=Path, default=tp.default_catalog_path())
     ap.add_argument("--archive-root", type=Path, default=tp.default_archive_root())
-    ap.add_argument("--sheets-dir", type=Path, default=None, help="Directory containing <slug>.png 2x2 turnaround sheets")
+    ap.add_argument("--sheets-dir", type=Path, default=None, help="Directory containing <slug>.png concept images or 2x2 turnaround sheets")
+    ap.add_argument("--single-image", action="store_true", help="Use Tripo v3 image-to-model for all selected assets (or specify slugs via --single-image-slugs)")
+    ap.add_argument("--single-image-slugs", type=str, default="", help="Comma-separated slugs to run via image-to-model instead of 2x2 multiview")
+    ap.add_argument("--raw-out-dir", type=Path, default=None, help="Stage raw de-quantized GLBs into this directory without running Blender refine or overwriting archive")
     ap.add_argument("--raw-glb", action="append", default=[], help="Override raw GLB as slug=path (skips Tripo)")
     ap.add_argument("--blender", type=Path, default=DEFAULT_BLENDER_EXE)
     ap.add_argument("--parallel", type=int, default=3)
@@ -396,10 +495,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"DRY RUN OK: {len(specs)} specs inspected.")
         return 0
 
-    if not args.blender.is_file():
+    if args.raw_out_dir is None and not args.blender.is_file():
         print(f"Blender executable not found: {args.blender}", file=sys.stderr)
         return 2
 
+    single_slugs = {s.strip() for s in args.single_image_slugs.split(",") if s.strip()}
     needs_api = any(raw_ov is None for _, _, raw_ov in to_run)
     api_key = tp.resolve_api_key() if needs_api else None
     proxies = tp.detect_proxies() if needs_api else None
@@ -419,6 +519,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 proxies,
                 args.max_tex,
                 args.jpeg_quality,
+                args.single_image or (spec["slug"] in single_slugs),
+                args.raw_out_dir,
             ): spec["slug"]
             for spec, sheet, raw_ov in to_run
         }
@@ -429,6 +531,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             except Exception as exc:
                 print(f"[{slug}] FAILED: {exc}", file=sys.stderr, flush=True)
                 failures.append((slug, str(exc)))
+
+    if args.raw_out_dir is not None:
+        if failures:
+            for slug, err in failures:
+                print(f"FAIL [{slug}]: {err}", file=sys.stderr)
+            return 1
+        print(f"RAW STAGING DONE: {len(to_run)} raw GLBs staged -> {args.raw_out_dir}")
+        return 0
 
     ok, issues = tp.verify_archive(args.archive_root)
     if failures or not ok:

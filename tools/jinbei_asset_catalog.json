@@ -2,7 +2,7 @@
 	"schema_version": "1.0",
 	"default_model": "v3.0-20250812",
 	"default_face_limit": 12000,
-	"style_suffix": "hand-painted tabletop wargame miniature, 1939 WWII North China front, muted earthy historical colors, weathered matte PBR texture, crisp readable silhouette at top-down 45-degree angle, single isolated model, flat bottom, no base pedestal, no text",
+	"style_suffix": "photorealistic Unreal Engine 5 WWII military game asset, strict 1:7.5 realistic proportions, crisp weathered matte PBR, zero toy/miniature look, 1939 WWII North China front, muted earthy historical colors, single isolated model, flat bottom, no base pedestal, no text",
 	"assets": [
 		{
 			"slug": "eighth_route_infantry",
@@ -11,7 +11,7 @@
 			"replaces": ["inf_company"],
 			"target_height_m": 0.62,
 			"facing_yaw_deg": 0.0,
-			"face_limit": 12000,
+			"face_limit": 14000,
 			"prompt": "1939 Eighth Route Army Chinese infantry soldier advancing with bolt-action rifle and fixed bayonet, faded slate grey-blue cotton uniform, octagonal peaked cap, cloth puttees, canvas ammunition bandolier, dynamic forward march pose"
 		},
 		{
@@ -22,7 +22,7 @@
 			"target_height_m": 0.65,
 			"facing_yaw_deg": 0.0,
 			"face_limit": 12000,
-			"prompt": "1939 WWII Chinese Eighth Route Army assault soldier charging forward, raising a broad heavy Chinese dadao machete sword overhead, faded grey-blue cotton uniform, octagonal cap, wooden stick grenades tucked in waist belt, fierce dynamic charge pose"
+			"prompt": "1939 WWII Chinese Eighth Route Army assault soldier in fierce dynamic forward-charging lunge pose, raising a broad heavy curved single-edged Chinese dadao machete sword with ring pommel and dark-red cloth tassel overhead and diagonally forward, faded grey-blue cotton uniform, octagonal cap, cloth puttees, bandolier, wooden stick grenades tucked cleanly in waist belt"
 		},
 		{
 			"slug": "hmg_team",
@@ -41,8 +41,8 @@
 			"replaces": ["jp_escort_squad", "jp_motor_squad"],
 			"target_height_m": 0.62,
 			"facing_yaw_deg": 0.0,
-			"face_limit": 12000,
-			"prompt": "1939 Imperial Japanese Army infantry soldier aiming Arisaka bolt-action rifle forward, khaki mustard-tan wool uniform, Type 90 steel helmet, leather cartridge pouches, canvas pack, cloth puttees, advancing firing stance"
+			"face_limit": 14000,
+			"prompt": "1939 Imperial Japanese Army infantry soldier in advancing aiming combat stance leaning forward with Arisaka bolt-action rifle and fixed bayonet extended diagonally forward, mustard-khaki wool uniform, Type 90 olive-tan steel helmet, compact canvas field pack, leather cartridge pouches, cloth puttees"
 		},
 		{
 			"slug": "jp_supply_truck",
@@ -103,6 +103,36 @@
 			"facing_yaw_deg": 0.0,
 			"face_limit": 12000,
 			"prompt": "1939 North China Shanxi loess plateau adobe farmhouse courtyard, thick rammed-earth ochre mud walls, arched wooden doorway, low enclosing courtyard wall, weathered grey clay tile sloped roof, rural village compound"
+		},
+		{
+			"slug": "improvised_landmine",
+			"display_name": "晋北石雷绊雷阵",
+			"category": "tactical_prop",
+			"replaces": ["placed_mine"],
+			"target_height_m": 0.24,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 8000,
+			"prompt": "1939 WWII North China guerrilla improvised stone landmine and wooden box explosive charge bundle resting on low flat mound of dry loess earth, rough grey carved stone mine casing with iron fuze pin, hemp rope binding, short wooden tripwire stakes beside small canvas satchel charge"
+		},
+		{
+			"slug": "entrench_sandbags",
+			"display_name": "沙袋散兵坑工事",
+			"category": "tactical_prop",
+			"replaces": ["entrench_ring"],
+			"target_height_m": 0.28,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 10000,
+			"prompt": "1939 WWII North China battlefield low curved semicircular C-shaped burlap sandbag and compacted loess earth foxhole parapet emplacement, stacked weathered khaki-tan burlap sandbags packed with dry ochre earth and wooden stakes, open flat center"
+		},
+		{
+			"slug": "type92_gun_crew",
+			"display_name": "九二式步兵炮班",
+			"category": "unit_player",
+			"replaces": ["artillery_crew"],
+			"target_height_m": 0.56,
+			"facing_yaw_deg": 0.0,
+			"face_limit": 12000,
+			"prompt": "1939 WWII Eighth Route Army Chinese artillery crewman in faded grey-blue cotton uniform and octagonal cap kneeling compactly beside captured Japanese Type 92 70mm battalion infantry gun howitzer with short stubby barrel, angled olive-grey steel gun shield, two large spoked steel-rimmed wheels, and split-trail legs"
 		}
 	]
 }

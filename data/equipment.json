@@ -1,0 +1,96 @@
+{
+	"schema_version": 1,
+	"specialist_upgrades": {
+		"type11_lmg": {"step_kind": "mg", "name": "歪把子轻机枪", "desc": "将连队 1 个普通步兵圆点升级为 [M] 机枪特种兵牌（解锁 1 格机枪压制，享攻方减损 +1）。"},
+		"type89_discharger": {"step_kind": "mortar", "name": "掷弹筒", "desc": "将连队 1 个普通步兵圆点升级为 [●] 迫击炮/掷弹筒特种兵牌（解锁 2 格远程免反击曲射）。"},
+		"eng_kit": {"step_kind": "eng", "name": "工兵爆破具", "desc": "将连队 1 个普通步兵圆点升级为 [E] 工兵特种兵牌（解锁破路与炮楼 +3 爆破）。"},
+		"dadao_set": {"step_kind": "sword", "name": "精钢大刀组", "desc": "将连队 1 个普通步兵圆点升级为 [⚔] 大刀特种兵牌（增强白刃突击）。"}
+	},
+	"accessories": {
+		"arisaka_rifle": {
+			"name": "三八式步枪",
+			"kind": "passive",
+			"order_bonus": {"volley": 1},
+			"desc": "连队携行换装：精准齐射（volley）享 +1 偏移。"
+		},
+		"officer_sword": {
+			"name": "缴获佐官刀",
+			"kind": "passive",
+			"order_bonus": {"melee": 1},
+			"desc": "连队携行佩刀：手榴弹+白刃（melee）享 +1 偏移。"
+		},
+		"binoculars": {
+			"name": "军用望远镜",
+			"kind": "passive",
+			"order_bonus": {"overwatch": 1, "ambush": 1},
+			"desc": "连队携行侦察：沟壑奇袭与警戒拦截享 +1 偏移。"
+		},
+		"radio_set": {
+			"name": "便携电台",
+			"kind": "passive",
+			"alert_reduction": 1,
+			"desc": "协同通信：本单位主动开火产生的警戒值 -1（最低 0）。"
+		},
+		"stone_mine": {
+			"name": "土造石雷",
+			"kind": "mine",
+			"mine_type": "stone_mine",
+			"charges": 1,
+			"kills": 1,
+			"suppressions": 2,
+			"vehicle_bonus_kills": 0,
+			"desc": "《抗日地雷战》土法利器：战前或局内 2 AP 在脚下/相邻格埋设隐藏石雷，敌踩中即爆（消灭 1 步 + 压制 2 步）。"
+		},
+		"tripwire_mine": {
+			"name": "绊发破甲雷",
+			"kind": "mine",
+			"mine_type": "tripwire_mine",
+			"charges": 1,
+			"kills": 1,
+			"suppressions": 2,
+			"vehicle_bonus_kills": 1,
+			"burns_sorghum": true,
+			"desc": "工坊 Lv2 反车重雷：埋设于公路或暗沟，敌步兵踩中消灭 1 步，敌卡车/摩托踩中额外 +1 消灭并引燃高粱！"
+		},
+		"grenades": {
+			"name": "束装手榴弹",
+			"kind": "passive",
+			"order_bonus": {"melee": 1},
+			"desc": "近战加强：手榴弹+白刃（melee）+1 偏移。"
+		}
+	},
+	"craft_recipes": {
+		"stone_mine": {
+			"output": "stone_mine",
+			"count": 1,
+			"min_arsenal_level": 1,
+			"cost": {"steel": 2, "ammo": 1},
+			"name": "土法造石雷",
+			"desc": "凿山石装黑火药，造出 1 枚可携行埋设的「土造石雷」。"
+		},
+		"eng_kit": {
+			"output": "eng_kit",
+			"count": 1,
+			"min_arsenal_level": 1,
+			"cost": {"steel": 3, "ammo": 1},
+			"name": "组装工兵爆破具",
+			"desc": "打造炸药包与破路镐，可将普通步兵升级为 [E] 工兵特种兵牌。"
+		},
+		"tripwire_mine": {
+			"output": "tripwire_mine",
+			"count": 1,
+			"min_arsenal_level": 2,
+			"cost": {"steel": 4, "ammo": 2},
+			"name": "锻造绊发破甲雷",
+			"desc": "需工坊 Lv2：专克日军运输卡车与边三轮的反车重雷。"
+		}
+	},
+	"dismantle_yields": {
+		"arisaka_rifle": {"steel": 2},
+		"type11_lmg": {"steel": 3, "ammo": 1},
+		"type89_discharger": {"steel": 3, "ammo": 1},
+		"officer_sword": {"steel": 2, "prestige": 5},
+		"binoculars": {"prestige": 8},
+		"radio_set": {"steel": 2, "prestige": 12}
+	}
+}

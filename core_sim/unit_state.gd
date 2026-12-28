@@ -56,6 +56,10 @@ var supp_recovery: int = 1            # 回合末自然恢复空心步数（默�
 var immobile: bool = false
 var road_only: bool = false
 var exerts_zoc: bool = true
+## M3.2 战役状态接入：疲劳档位 / 连队携行配件 / 剩余土造地雷
+var fatigue: int = 0
+var equipment: Array[String] = []
+var mines_left: Array[String] = []
 
 
 func init_steps(step_kinds: Array) -> void:

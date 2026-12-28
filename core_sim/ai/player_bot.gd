@@ -107,6 +107,8 @@ static func _play(ph: Phase) -> void:
 # ---------------- 伏击 ----------------
 
 static func _ambush_pending(ph: Phase) -> bool:
+	if ph.state.convoy_route.is_empty():
+		return false
 	if ph.state.convoy_alerted or ph.state.alert > 0:
 		return false
 	for u: UnitState in ph.state.active_units(&"player"):
@@ -440,6 +442,11 @@ static func _target_weight(ph: Phase, e: UnitState, attacker: UnitState = null) 
 			w = 1.4
 	if e.intel_marked:
 		w += 0.35
+	for oid: Variant in state.objectives.keys():
+		var obj: Dictionary = state.objectives[oid]
+		if StringName(obj.get("type", &"")) == &"primary" and StringName(obj.get("state", &"")) == &"active" and StringName(obj.get("target", &"")) == e.id:
+			w = maxf(w, 3.0)
+			break
 	for q: UnitState in state.active_units(&"player"):
 		if q.is_dragging() and HexUtil.distance(q.hex, e.hex) <= 3:
 			w += 0.9

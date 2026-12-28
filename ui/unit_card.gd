@@ -143,7 +143,8 @@ func show_unit(u: UnitState, terrain_name: String, cover: int, asset_name: Strin
 	_ap_cur = u.ap
 	_ap_max = u.effective_max_ap()
 	_ap_bar.queue_redraw()
-	_ammo_lb.text = "弹药 %s" % ("充足" if not is_p else ("%d/%d" % [u.ammo, u.ammo_cap()]))
+	var mine_str: String = (" · 雷×%d" % u.mines_left.size()) if (is_p and not u.mines_left.is_empty()) else ""
+	_ammo_lb.text = "弹药 %s%s" % [("充足" if not is_p else ("%d/%d" % [u.ammo, u.ammo_cap()])), mine_str]
 	var tags: Array[String] = []
 	if u.pinned:
 		tags.append("钉死")

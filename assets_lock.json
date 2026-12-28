@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-12-24T00:57:06.061051+00:00",
-  "file_count": 42,
-  "total_bytes": 28850435,
+  "updated_at": "2026-12-24T09:56:31.605776+00:00",
+  "file_count": 46,
+  "total_bytes": 30363946,
   "files": {
     "assets/models/tripo/dadao_assault/dadao_assault.glb": {
       "sha256": "03586ff7602be32f7e997f709e629d9ab60cb26ca2467304b096db61de9917ed",
@@ -23,21 +23,33 @@
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/eighth_route_infantry/eighth_route_infantry.glb": {
-      "sha256": "2664983de1a1c2dfe9552971ba63ceec028897fd34b01fd0db35588651cb31c4",
-      "size": 706132,
-      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "sha256": "92cce0091bd7b2256777cd9f462fdca9ffaeebd3c65bd46e4933b2fd72a11954",
+      "size": 763080,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/eighth_route_infantry/metadata.json": {
-      "sha256": "07922184f4f1537a6d8c3602cf94005b0e2c2d552b97a7663ba7e1e6f89ac9b6",
-      "size": 1416,
-      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "sha256": "3511598c1c9101702fa8e216d47e20fd493ee17541a1f80e55a3137ad1a182a2",
+      "size": 1402,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/eighth_route_infantry/preview.webp": {
       "sha256": "6b4c9c31fe8da14a322eee995fa053a9cc4f7c3e8048ea00ba93cd1eba1ca7eb",
       "size": 88514,
       "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/entrench_sandbags/entrench_sandbags.glb": {
+      "sha256": "5437f03f88ff560ea5afaa424e31e23404138e5840c1baf4a5640fa01c4d123e",
+      "size": 729032,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/entrench_sandbags/metadata.json": {
+      "sha256": "8e9c49d909ebca98a4d3722907cce3a3f9277c887026f110b93018f45cbefc75",
+      "size": 1371,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/hmg_team/hmg_team.glb": {
@@ -56,6 +68,18 @@
       "sha256": "f89a91ccd46b97a80075e01702b9b6d0640eb326c9f76520ef3464fd642e7ff8",
       "size": 136296,
       "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/improvised_landmine/improvised_landmine.glb": {
+      "sha256": "33767d924bec4bf632ba3a5a673e3fac19c30da7c8567ef46ea34161b4fdbf61",
+      "size": 679252,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
+      "updated_by": "Haoxuan"
+    },
+    "assets/models/tripo/improvised_landmine/metadata.json": {
+      "sha256": "e1abe4c44a9458a676b3f835d67f44b5176773c49fba9c564b20c56e9b59be53",
+      "size": 1415,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/jp_brick_blockhouse/jp_brick_blockhouse.glb": {
@@ -77,15 +101,15 @@
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/jp_infantry_squad/jp_infantry_squad.glb": {
-      "sha256": "629bfc509c89b9a79940a82ec09f548a21696f479abe77a570f641bccebbb489",
-      "size": 715372,
-      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "sha256": "a5882d321275d55af3c80f07eafcdc27e765b58799f9ca69a9eee48774a3ef6f",
+      "size": 760812,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/jp_infantry_squad/metadata.json": {
-      "sha256": "3d9c67cef6dab2b21e769d38e9e9b9a90d0224292ef7e5d19075510bfe325ec9",
-      "size": 1406,
-      "updated_at": "2026-12-24T00:57:04.570260+00:00",
+      "sha256": "717624f1f994fd55fc5a79862b0047eb6f2c05d1fad076901aeb017988c3091e",
+      "size": 1473,
+      "updated_at": "2026-12-24T09:56:31.032551+00:00",
       "updated_by": "Haoxuan"
     },
     "assets/models/tripo/jp_infantry_squad/preview.webp": {

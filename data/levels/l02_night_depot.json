@@ -1,0 +1,74 @@
+{
+	"id": "l02_night_depot",
+	"name": "夜袭日伪粮药据点",
+	"briefing": "情报显示日伪军在北塬村镇囤积了大批冬粮、盘尼西林与军工废钢，仅由两支守备小队与东侧炮楼看守。我部趁夜沿西侧暗沟与高粱地潜入：奇袭粮库车队、抢运粮弹箱与药品撤回根据地，切忌过早惊动东端日军摩托化增援。",
+	"width": 14,
+	"height": 10,
+	"coords": "odd-r offset [col,row]; row 0 = 北; col 0 = 西",
+	"terrain": [
+		"LLGGSSLLHHLLWW",
+		"LLGSVVLLGGVLLL",
+		"WGGSVVLLVVGLLS",
+		"SGGSSLLVVLLHLS",
+		"LLGGSLLVLLHHLB",
+		"RRRRRRRRRRRRLH",
+		"LLSSGLLVVLLRRL",
+		"WLLSGGSSLLLRSL",
+		"HLLGGSSLLHLLSL",
+		"HHWWLLSSLLLLSS"
+	],
+	"elevation_overrides": [
+		{"at": [13, 4], "elevation": 1, "note": "村东砖石炮楼俯瞰公路"}
+	],
+	"player_deploy": [
+		[2, 2], [3, 3], [2, 4], [4, 2],
+		[1, 3], [3, 1], [4, 3], [1, 2]
+	],
+	"deploy_note": "西侧暗沟与高粱地隐蔽接敌区，支持最多 5 个连队展开",
+	"extraction": [
+		[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]
+	],
+	"turn_limit": 14,
+	"convoy_speed": 2,
+	"reinforcement": {
+		"base_round": 8,
+		"warn_ahead": 3,
+		"min_warn_ahead": 2,
+		"earliest_round": 5,
+		"thresholds": [4, 8, 12],
+		"entry": [[13, 5], [12, 6], [13, 6]],
+		"composition": ["jp_motor_squad", "jp_sidecar"]
+	},
+	"enemies": [
+		{"id": "depot_truck_1", "template": "jp_truck_supply", "at": [7, 5], "role": "escort", "facing": 3},
+		{"id": "depot_truck_2", "template": "jp_truck_supply", "at": [9, 5], "role": "escort", "facing": 3},
+		{"id": "guard_north", "template": "jp_escort_squad", "at": [6, 3], "role": "escort"},
+		{"id": "guard_village", "template": "jp_escort_squad", "at": [8, 4], "role": "escort"},
+		{"id": "guard_south", "template": "jp_escort_squad", "at": [7, 6], "role": "escort"},
+		{"id": "depot_blockhouse", "template": "jp_blockhouse", "at": [13, 4], "role": "static", "facing": 3}
+	],
+	"convoy_route": [],
+	"loot": [
+		{"item": "medicine", "at": [6, 2]},
+		{"item": "medicine", "at": [8, 3]},
+		{"item": "light_arms", "at": [9, 6]},
+		{"item": "rifle_ammo", "at": [5, 6]}
+	],
+	"objectives": [
+		{
+			"id": "raid_supplies",
+			"kind": "primary",
+			"label": "击毁粮药卡车，抢运至少 1 箱粮弹箱拖至西北撤离区",
+			"source": "depot_truck_1",
+			"asset": "supply_crate",
+			"count": 1
+		},
+		{
+			"id": "destroy_depot_bh",
+			"kind": "secondary",
+			"label": "拔除村东砖石炮楼，缴获日军密码本",
+			"target": "depot_blockhouse",
+			"drop": "codebook"
+		}
+	]
+}
