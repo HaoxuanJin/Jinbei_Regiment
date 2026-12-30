@@ -44,6 +44,8 @@ var bugle_prob: int = 0                 # 0..100 冲锋号震慑精确概率
 var att_specialist_bonus: int = 0       # 攻方活跃特种兵牌带来的自身减损偏移
 var will_break_overwatch: bool = false
 var splash_suppression: int = 0         # 冲锋号 / 掷弹筒溅射压制步数
+var armor_blocked: bool = false         # M4.1 敌方有效装甲 >= 2 导致无法击穿（仅压制）
+var effective_armor: int = 0            # M4.1 方向+反甲抵消后的有效装甲值
 
 ## 过渡兼容字段
 var modifiers: Array[Dictionary] = []
@@ -69,4 +71,5 @@ func to_dict() -> Dictionary:
 		"bugle_likely": bugle_likely, "bugle_prob": bugle_prob, "att_specialist_bonus": att_specialist_bonus,
 		"will_break_overwatch": will_break_overwatch,
 		"splash_suppression": splash_suppression,
+		"armor_blocked": armor_blocked, "effective_armor": effective_armor,
 	}

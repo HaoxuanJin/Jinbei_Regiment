@@ -34,6 +34,12 @@ static func draw_special_symbol(ci: CanvasItem, rect: Rect2, kind: StringName, c
 			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.85), c + Vector2(s * 0.80, -s * 0.85), col, sw, true)
 			ci.draw_line(c + Vector2(-s * 0.75, 0.0), c + Vector2(s * 0.55, 0.0), col, sw, true)
 			ci.draw_line(c + Vector2(-s * 0.75, s * 0.85), c + Vector2(s * 0.80, s * 0.85), col, sw, true)
+		&"at":
+			# 破甲穿刺双箭（AT 反坦克组）
+			ci.draw_line(c + Vector2(0, s * 0.90), c + Vector2(0, -s * 0.85), col, sw, true)
+			ci.draw_line(c + Vector2(-s * 0.75, -s * 0.15), c + Vector2(0, -s * 0.85), col, sw, true)
+			ci.draw_line(c + Vector2(s * 0.75, -s * 0.15), c + Vector2(0, -s * 0.85), col, sw, true)
+			ci.draw_line(c + Vector2(-s * 0.70, s * 0.45), c + Vector2(s * 0.70, s * 0.45), col, maxf(0.9, sw * 0.85), true)
 		&"armor", &"vehicle":
 			# 装甲/车队向上人字徽 ^
 			var pts2: PackedVector2Array = PackedVector2Array([

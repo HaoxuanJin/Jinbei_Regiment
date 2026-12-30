@@ -104,6 +104,9 @@ func _setup(lv: Dictionary, ctx: BaseSupportContext, start_in_deployment: bool) 
 		enemy_units.append(eu)
 	# 我方单位
 	st.starving = ctx.starving
+	st.tactical_cards = ctx.tactical_cards.duplicate()
+	st.hq_cp_max = maxi(1, ctx.hq_cp_max)
+	st.hq_cp = st.hq_cp_max
 	for lo: UnitLoadout in ctx.units:
 		var hex: Vector2i = _pick_deploy_hex(enemy_units)
 		var u: UnitState = _make_unit(StringName(lo.id), lo.name, lo.template, &"player", &"", hex, lo.strength, lo.veterancy, lo.ammo, lo.commander, -1, lo.steps, lo.fatigue, lo.equipment)
@@ -284,6 +287,8 @@ func _make_unit(id: StringName, uname: String, tid: String, faction: StringName,
 		u.ammo_initial = maxi(0, u.ammo_initial + ab)
 		u.ammo = maxi(0, u.ammo + ab)
 	u.def_mult = float(tpl.get("def_mult", 1.0))
+	u.armor = int(tpl.get("armor", 0))
+	u.anti_tank = int(tpl.get("anti_tank", 0))
 	u.has_facing = bool(tpl.get("has_facing", false))
 	u.facing = posmod(facing_ov if facing_ov >= 0 else int(tpl.get("default_facing", 0)), 6)
 	u.veterancy = veterancy
@@ -565,6 +570,8 @@ func get_legal_orders(unit_id: StringName) -> Array[Dictionary]:
 		out.append({"order": &"drag_release", "ap": dr_ap, "ammo": 0, "valid_targets": [u.hex]})
 	if _extract_block_reason(u) == "":
 		out.append({"order": &"extract", "ap": float(get_order_def(&"extract").get("ap", 2.0)), "ammo": 0, "valid_targets": [u.hex]})
+	if _forced_march_block_reason(u) == "":
+		out.append({"order": &"forced_march", "ap": 0.0, "ammo": 0, "valid_targets": [u.hex]})
 	out.append({"order": &"hold", "ap": u.ap, "ammo": 0, "valid_targets": []})
 	return out
 
@@ -617,6 +624,8 @@ func preview_attack(unit_id: StringName, order: StringName, target_id: StringNam
 	p.bugle_prob = int(probs["bugle_prob"])
 	p.bugle_likely = p.bugle_prob >= 50
 	p.splash_suppression = int(ev["splash"])
+	p.armor_blocked = bool(ev.get("armor_blocked", false))
+	p.effective_armor = int(ev.get("effective_armor", 0))
 	var rem_steps: int = maxi(0, t.total_steps() - p.expected_kills)
 	var rem_active: int = maxi(0, _preview_remaining_active(t, p.expected_kills, p.expected_suppressions))
 	var will_pin: bool = rem_steps > 0 and rem_active == 0
@@ -724,6 +733,10 @@ func _execute_inner(cmd: Dictionary) -> String:
 		_last_move = {}
 	if type == "withdraw_all":
 		return _cmd_withdraw_all()
+	if type == "use_card":
+		return _cmd_use_card(str(cmd.get("card", "")), StringName(str(cmd.get("unit", ""))), cmd.get("hex", null))
+	if type == "use_hq_order":
+		return _cmd_use_hq_order(str(cmd.get("order", "")), StringName(str(cmd.get("unit", ""))), StringName(str(cmd.get("target", ""))))
 	var u: UnitState = _state.get_unit(StringName(str(cmd.get("unit", ""))))
 	if u == null:
 		return "未知单位"
@@ -749,6 +762,8 @@ func _execute_inner(cmd: Dictionary) -> String:
 			return _cmd_drag_release(u)
 		"extract":
 			return _cmd_extract(u)
+		"forced_march":
+			return _cmd_forced_march(u)
 		"hold":
 			return _cmd_hold(u)
 	return "未知命令类型: %s" % type
@@ -1141,6 +1156,8 @@ func _overwatch_block_reason(u: UnitState) -> String:
 	var od: Dictionary = get_order_def(&"overwatch")
 	if u.ap + 1e-6 < float(od.get("ap", 2.0)):
 		return "行动点不足"
+	if u.attacks_left <= 0:
+		return "本回合已急行军，无法攻击" if u.forced_marched else "本回合攻击次数已用完"
 	if u.ammo < int(od.get("trigger_ammo", 1)):
 		return "弹药不足，无法警戒"
 	return ""
@@ -1212,6 +1229,8 @@ func _entrench_block_reason(u: UnitState) -> String:
 	var od: Dictionary = get_order_def(&"entrench")
 	if u.ap + 1e-6 < float(od.get("ap", 2.0)):
 		return "行动点不足"
+	if u.attacks_left <= 0:
+		return "本回合已急行军，无法攻击" if u.forced_marched else "本回合攻击次数已用完"
 	if not bool(_state.terrain_info(u.hex).get("entrenchable", false)):
 		return "当前地形无法构筑掩体"
 	return ""
@@ -1245,6 +1264,8 @@ func _sabotage_block_reason(u: UnitState, hex: Vector2i) -> String:
 		return "需要活跃的工兵班 [E]"
 	if u.ap + 1e-6 < float(od.get("ap", 2.0)):
 		return "行动点不足"
+	if u.attacks_left <= 0:
+		return "本回合已急行军，无法攻击" if u.forced_marched else "本回合攻击次数已用完"
 	if not _state.in_bounds(hex) or HexUtil.distance(u.hex, hex) > int(od.get("max_distance", 1)):
 		return "需在同格或相邻公路"
 	if _state.terrain_at(hex) != str(od.get("target_terrain", "R")):
@@ -1390,6 +1411,8 @@ func _attack_block_reason(u: UnitState, order: StringName, t: UnitState, skip_ph
 		return "该单位不能执行此指令"
 	if u.ap + 1e-6 < float(od.get("ap", 2.0)):
 		return "行动点不足"
+	if u.attacks_left <= 0:
+		return "本回合已急行军，无法攻击" if u.forced_marched else "本回合攻击次数已用完"
 	if u.ammo < int(od.get("ammo", 0)):
 		return "弹药不足（弹药为 0 时只能白刃）"
 	for tag: Variant in od.get("requires_tags", []):
@@ -1425,7 +1448,7 @@ func _mod_def(key: String, default_value: int, default_label: String) -> Diction
 func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var st: BattleState = _state
-	var ignores_cover: bool = bool(od.get("ignores_cover", false))
+	var ignores_cover: bool = bool(od.get("ignores_cover", false)) or u.card_ignore_cover
 	var is_blockhouse: bool = t.has_tag(&"blockhouse") or st.terrain_at(t.hex) == "B"
 	if ignores_cover:
 		if is_blockhouse:
@@ -1452,6 +1475,22 @@ func _shifts(u: UnitState, order: StringName, t: UnitState, od: Dictionary) -> A
 	if t.intel_marked and u.faction == &"player":
 		var mintel: Dictionary = _mod_def("pow_intel", 1, "俘虏情报破绽")
 		out.append({"label": mintel["label"], "value": mintel["value"]})
+	# M4.1 UoC2 装甲与反装甲偏移（含侧翼/背面破甲）
+	if t.armor > 0:
+		var ar: Dictionary = _calc_effective_armor(u, order, t)
+		var eff_ar: int = int(ar["eff"])
+		var dir_ar: int = int(ar["dir_armor"])
+		var atk_at: int = int(ar["at"])
+		if eff_ar > 0:
+			var block_tag: String = " · 未击穿仅压制" if eff_ar >= 2 else ""
+			out.append({"label": "敌方装甲 +%d（反甲 %d%s）" % [dir_ar, atk_at, block_tag], "value": -eff_ar})
+		elif dir_ar > 0 and atk_at > 0:
+			out.append({"label": "反甲击穿（破甲 %d ≥ 装甲 %d）" % [atk_at, dir_ar], "value": 0})
+	# M4.3 团部战术卡本回合进攻增益 & M4.5 团部协同定点强攻
+	if u.card_bugle_bonus > 0 and (order == &"melee" or order == &"ambush"):
+		out.append({"label": "团部战术卡·冲锋号", "value": u.card_bugle_bonus})
+	if u.hq_set_piece_bonus > 0:
+		out.append({"label": "团部指令·定点强攻", "value": u.hq_set_piece_bonus})
 	# 高地俯射
 	var ea: int = st.elevation_at(u.hex)
 	if ea >= 1 and ea > st.elevation_at(t.hex):
@@ -1571,6 +1610,28 @@ func _defender_supps_from_odds(od: Dictionary, final_odds: float) -> int:
 	return mini(4, roundi(raw_supp))
 
 
+func _calc_effective_armor(u: UnitState, order: StringName, t: UnitState) -> Dictionary:
+	if t == null or t.armor <= 0:
+		return {"dir_armor": 0, "at": 0, "eff": 0}
+	var dir_red: int = 0
+	if t.has_facing:
+		var fs: int = HexUtil.flank_shift(t.hex, t.facing, u.hex)
+		if fs == 1:
+			dir_red += 1
+		elif fs >= 2:
+			dir_red += 2
+	if order == &"melee" and _state.elevation_at(u.hex) > _state.elevation_at(t.hex):
+		dir_red += 1
+	var dir_armor: int = maxi(0, t.armor - dir_red)
+	var atk_at: int = u.anti_tank + u.card_at_bonus
+	if u.has_active_step(&"at"):
+		atk_at += 2
+	if order == &"melee" and u.has_active_step(&"eng"):
+		atk_at += 1
+	var eff: int = maxi(0, dir_armor - atk_at)
+	return {"dir_armor": dir_armor, "at": atk_at, "eff": eff}
+
+
 func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, noise: float) -> Dictionary:
 	var atk_eff: float = u.effective_strength(_step_weights)
 	var def_eff: float = t.effective_strength(_step_weights)
@@ -1588,7 +1649,10 @@ func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, n
 	var final_odds: float = net_odds + noise
 	var bugle_thr: float = float(_uoc2.get("bugle_melee_odds_threshold", 3.0)) if order == &"melee" else float(_uoc2.get("bugle_odds_threshold", 4.0))
 	var bugle: bool = final_odds >= bugle_thr
-	var steps_killed: int = _defender_kills_from_odds(t, od, final_odds, bugle)
+	var ar: Dictionary = _calc_effective_armor(u, order, t)
+	var eff_armor: int = int(ar["eff"])
+	var armor_blocked: bool = eff_armor >= 2
+	var steps_killed: int = 0 if armor_blocked else _defender_kills_from_odds(t, od, final_odds, bugle)
 	var steps_suppressed: int = _defender_supps_from_odds(od, final_odds)
 	var splash: int = int(od.get("splash_adjacent_supp", 0))
 	if bugle:
@@ -1598,6 +1662,7 @@ func _eval_uoc2(u: UnitState, order: StringName, t: UnitState, od: Dictionary, n
 		"shifts": shift_list, "total_shifts": total_shifts, "net_odds": net_odds,
 		"final_odds": final_odds, "steps_killed": steps_killed, "steps_suppressed": steps_suppressed,
 		"bugle_shock": bugle, "splash": splash,
+		"armor_blocked": armor_blocked, "effective_armor": eff_armor,
 	}
 
 
@@ -1647,6 +1712,14 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 	var ev: Dictionary = _eval_uoc2(u, order, t, od, noise)
 	var was_unfired: bool = not u.has_fired
 	u.has_fired = true
+	if not is_overwatch:
+		u.attacks_left = maxi(0, u.attacks_left - 1)
+	if u.card_at_bonus > 0:
+		u.card_at_bonus = 0
+	if u.card_ignore_cover:
+		u.card_ignore_cover = false
+	if u.hq_set_piece_bonus > 0:
+		u.hq_set_piece_bonus = 0
 	if t.intel_marked and u.faction == &"player":
 		t.intel_marked = false
 	var steps_before: int = t.total_steps()
@@ -1673,6 +1746,8 @@ func _resolve_attack(u: UnitState, order: StringName, t: UnitState, od: Dictiona
 		"bugle_shock": bugle_shock, "splash": splash_list,
 		"counter_kills": c_kills, "counter_suppressions": c_supps,
 		"counter_damage": c_kills * men_per_step, "overwatch_triggered": is_overwatch,
+		"armor_blocked": bool(ev.get("armor_blocked", false)),
+		"effective_armor": int(ev.get("effective_armor", 0)),
 		"ambush": was_unfired and u.faction == &"player" and not is_overwatch,
 	})
 	if ammo_cost > 0:
@@ -2080,6 +2155,164 @@ func _do_extract(u: UnitState) -> void:
 		_open_extraction()
 
 
+# ---------------- M4.3 团部一次性消耗战术卡 ----------------
+
+func _cmd_use_card(card_id: String, target_uid: StringName = &"", target_hex_raw: Variant = null) -> String:
+	if _state.phase != &"player":
+		return "只能在玩家阶段使用团部战术卡"
+	if _state.hq_cp <= 0:
+		return "本回合团部指挥点（CP）已耗尽"
+	var idx: int = _state.tactical_cards.find(card_id)
+	if idx < 0:
+		return "本局未携带或已用完该战术卡"
+	var cards_meta: Dictionary = BaseManager.tactical_cards_data()
+	var cdef: Dictionary = cards_meta.get(card_id, {})
+	var cname: String = str(cdef.get("name", card_id))
+	var summary: String = ""
+	match card_id:
+		"charge_bugle":
+			for u: UnitState in _state.active_units(&"player"):
+				u.card_bugle_bonus += 1
+				u.recover_steps(1)
+			summary = "冲锋号吹响！本回合全团白刃/奇袭 +1 偏移，全团各恢复 1 格压制！"
+		"local_guide":
+			var u: UnitState = _state.get_unit(target_uid)
+			if u == null or not u.is_active() or u.faction != &"player":
+				return "请选择一个我方活跃连队"
+			u.card_guide_active = true
+			u.ap = snappedf(u.ap + 2.0, 0.01)
+			summary = "老乡带路：%s 本回合额外 +2 AP，穿插暗沟/高地更顺畅！" % u.name
+		"commissar_rally":
+			var u: UnitState = _state.get_unit(target_uid)
+			if u == null or not u.is_active() or u.faction != &"player":
+				return "请选择一个我方活跃连队"
+			u.recover_steps(2)
+			summary = "政委督战：%s 恢复 2 格压制并解除钉死！" % u.name
+		"bundle_grenade":
+			var u: UnitState = _state.get_unit(target_uid)
+			if u == null or not u.is_active() or u.faction != &"player":
+				return "请选择一个我方活跃连队"
+			u.card_at_bonus += 2
+			u.card_ignore_cover = true
+			summary = "集束手榴弹配发：%s 下次攻击反甲 +2 且无视工事/掩体！" % u.name
+		"guerrilla_delay":
+			var rf: Dictionary = _state.reinforcement
+			if not rf.is_empty() and not bool(rf.get("arrived", false)):
+				rf["arrive_round"] = int(rf.get("arrive_round", 7)) + 2
+			summary = "游击袭扰得手：日军东端摩托化增援推迟 +2 回合！"
+		"militia_sabotage":
+			if target_hex_raw == null:
+				return "请选择一个公路格"
+			var h: Vector2i = HexUtil.from_array(target_hex_raw) if target_hex_raw is Array else (target_hex_raw as Vector2i)
+			if not _state.in_bounds(h) or _state.terrain_at(h) != "R":
+				return "只能破坏完好的公路格（R）"
+			if _state.unit_at(h) != null:
+				return "该公路格上有单位占领，无法破交"
+			_state.terrain[h] = "R_BROKEN"
+			_emit({"type": "terrain_changed", "hex": h, "from": "R", "to": "R_BROKEN", "code": "R_BROKEN", "by": &"hq_card"})
+			summary = "民兵破交成功：目标公路已炸毁为被毁公路，日军车辆无法通行！"
+		"stretcher_team":
+			var u: UnitState = _state.get_unit(target_uid)
+			if u == null or not u.is_active() or u.faction != &"player":
+				return "请选择一个我方活跃连队"
+			if u.total_steps() >= u.start_steps:
+				return "%s 当前未减员，无需抢救" % u.name
+			u.steps.append({"kind": &"inf", "state": &"suppressed"})
+			u.sync_derived_fields()
+			summary = "战地担架队抢救成功：%s 恢复 1 个轻伤步数！" % u.name
+		"inside_intel":
+			_state.alert = maxi(0, _state.alert - 2)
+			for e: UnitState in _state.active_units(&"enemy"):
+				e.intel_marked = true
+			summary = "内线密报启用：警戒度 -2，全图日军暴露弱点（下次受击 +1 偏移）！"
+		_:
+			return "未知战术卡：" + card_id
+
+	_state.hq_cp = maxi(0, _state.hq_cp - 1)
+	_state.tactical_cards.remove_at(idx)
+	_state.cards_used.append(card_id)
+	_emit({"type": "card_used", "card": card_id, "name": cname, "unit": target_uid, "summary": summary, "hq_cp": _state.hq_cp})
+	return ""
+
+
+# ---------------- M4.5 常驻团部指挥指令（消耗 1 点每回合 CP）与急行军 ----------------
+
+func _cmd_use_hq_order(order_id: String, unit_id: StringName = &"", target_id: StringName = &"") -> String:
+	if _state.phase != &"player":
+		return "只能在玩家阶段下达团部指令"
+	if _state.hq_cp <= 0:
+		return "本回合团部指挥点（CP）已耗尽（%d/%d）" % [_state.hq_cp, _state.hq_cp_max]
+	var cname: String = ""
+	var summary: String = ""
+	match order_id:
+		"set_piece":
+			var u: UnitState = _state.get_unit(unit_id)
+			if u == null or not u.is_active() or u.faction != &"player":
+				return "请先选中一个我方活跃连队"
+			u.hq_set_piece_bonus += 1
+			cname = "协同定点强攻"
+			summary = "团部协同定点强攻：%s 下次攻击享 +1 偏移！" % u.name
+		"feint_hq":
+			var t: UnitState = _state.get_unit(target_id)
+			if t == null or not t.is_active() or t.faction != &"enemy":
+				return "请指定一个活跃敌军目标"
+			if t.overwatch:
+				t.overwatch = false
+				_emit({"type": "overwatch_broken", "unit": t.id, "reason": "hq_feint"})
+			t.apply_step_suppressions(1)
+			cname = "团部佯攻牵制"
+			summary = "团部佯攻牵制：%s 警戒破除并受 1 步压制！" % t.name
+		"fire_support":
+			var t2: UnitState = _state.get_unit(target_id)
+			if t2 == null or not t2.is_active() or t2.faction != &"enemy":
+				return "请指定一个活跃敌军目标"
+			var supporter: UnitState = null
+			for pu: UnitState in _state.active_units(&"player"):
+				if not pu.pinned and pu.ammo >= 1 and (pu.has_active_step(&"mg") or pu.has_active_step(&"mortar")):
+					supporter = pu
+					break
+			if supporter == null:
+				return "场上无可用弹药的活跃 [M]机枪 / [●]迫击炮 支援单位"
+			supporter.ammo = maxi(0, supporter.ammo - 1)
+			t2.apply_step_suppressions(2)
+			cname = "团部重火力压制"
+			summary = "团部调度 %s 远程火力覆盖：%s 受 2 步压制！" % [supporter.name, t2.name]
+		_:
+			return "未知团部指令：" + order_id
+	_state.hq_cp = maxi(0, _state.hq_cp - 1)
+	_emit({"type": "hq_order_used", "order": order_id, "name": cname, "unit": unit_id, "target": target_id, "summary": summary, "hq_cp": _state.hq_cp})
+	return ""
+
+
+func _forced_march_block_reason(u: UnitState) -> String:
+	if u.faction != &"player" or not u.is_active():
+		return "非活跃我方单位"
+	if u.immobile:
+		return "固定单位无法急行军"
+	if u.pinned:
+		return "被钉死，无法急行军"
+	if u.is_dragging():
+		return "拖拽重型资产时无法急行军"
+	if u.forced_marched:
+		return "本回合已急行军"
+	if u.attacks_left <= 0:
+		return "本回合已使用攻击权，无法切换急行军"
+	if u.overwatch:
+		return "警戒状态无法急行军"
+	return ""
+
+
+func _cmd_forced_march(u: UnitState) -> String:
+	var why: String = _forced_march_block_reason(u)
+	if why != "":
+		return why
+	u.attacks_left = 0
+	u.forced_marched = true
+	u.ap = snappedf(u.ap + 2.0, 0.01)
+	_emit({"type": "forced_march", "unit": u.id, "ap": u.ap})
+	return ""
+
+
 func _cmd_withdraw_all() -> String:
 	if _state.phase != &"player":
 		return "只能在玩家阶段全军撤离"
@@ -2173,9 +2406,15 @@ func _end_round() -> void:
 		_finish()
 		return
 	st.current_round += 1
+	st.hq_cp = st.hq_cp_max
 	for id2: StringName in st.unit_order:
 		var u3: UnitState = st.units[id2]
 		if u3.is_active():
+			u3.card_bugle_bonus = 0
+			u3.card_guide_active = false
+			u3.hq_set_piece_bonus = 0
+			u3.attacks_left = u3.max_attacks_per_turn
+			u3.forced_marched = false
 			u3.ap = u3.effective_max_ap()
 			if u3.faction == &"player" and u3.overwatch:
 				u3.overwatch = false
@@ -2327,6 +2566,7 @@ func build_settlement_report() -> BattleSettlementReport:
 	r.rounds_used = st.current_round
 	r.pows_captured = st.pows_captured
 	r.stragglers_rallied = st.stragglers_rallied
+	r.cards_used = st.cards_used.duplicate()
 	for ir: Dictionary in st.intel_reveals:
 		r.intel_reveals.append(json_safe(ir))
 	for u: UnitState in _player_units_all():

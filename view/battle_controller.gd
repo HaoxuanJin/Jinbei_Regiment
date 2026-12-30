@@ -145,6 +145,12 @@ func _build_scene_nodes() -> void:
 	hud.restart_pressed.connect(func() -> void: start_battle(seed_value + 1, true))
 	hud.title_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	hud.base_hub_pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/base_hub.tscn"))
+	hud.card_selected.connect(_on_card_selected)
+	hud.hq_order_selected.connect(_on_hq_order_selected)
+	hud.minimap_pan_requested.connect(func(hx: Vector2i) -> void:
+		if board != null and cam_rig != null and board.has_hex(hx):
+			cam_rig.look_at_point(board.hex_top(hx))
+	)
 
 
 func _on_settings_changed() -> void:
@@ -992,6 +998,9 @@ func _on_order_selected(oid: StringName) -> void:
 		&"drag_release":
 			_execute_cmd({"type": "drag_release", "unit": selected_unit})
 			return
+		&"forced_march":
+			_execute_cmd({"type": "forced_march", "unit": selected_unit})
+			return
 		&"sabotage_road":
 			var es: Dictionary = _find_legal_order(&"sabotage_road")
 			var vh: Array = es.get("valid_targets", [])
@@ -1225,11 +1234,71 @@ func _refresh_enemy_overlay() -> void:
 			board.show_hexes("overwatch_zone", los_h, "ring", 0.042)
 
 
+func _on_card_selected(card_id: String) -> void:
+	if busy or sim == null:
+		return
+	var state: BattleState = sim.get_state()
+	if state.phase != &"player":
+		return
+	var cdef: Dictionary = BaseManager.tactical_cards_data().get(card_id, {})
+	var tgt_kind: String = str(cdef.get("target", "global"))
+	if tgt_kind == "global":
+		_execute_cmd({"type": "use_card", "card": card_id})
+	elif tgt_kind == "friendly_unit":
+		if selected_unit == &"":
+			hud.set_tip("请先选中一个我方连队，再使用《%s》" % str(cdef.get("name", card_id)))
+			return
+		_execute_cmd({"type": "use_card", "card": card_id, "unit": selected_unit})
+	elif tgt_kind == "road_hex":
+		# 寻找第一格无敌军占领的完好公路格（或优先靠近选中连队）
+		var best_h: Vector2i = Vector2i(-999, -999)
+		var best_d: int = 999
+		var su: UnitState = state.get_unit(selected_unit)
+		for hx: Vector2i in state.all_hexes():
+			if state.terrain_at(hx) == "R" and state.unit_at(hx) == null:
+				var d: int = HexUtil.distance(su.hex, hx) if su != null else 0
+				if d < best_d:
+					best_d = d
+					best_h = hx
+		if best_h != Vector2i(-999, -999):
+			_execute_cmd({"type": "use_card", "card": card_id, "hex": [best_h.x, best_h.y]})
+		else:
+			hud.set_tip("当前无可供民兵破交的空闲公路格")
+
+
+func _on_hq_order_selected(order_id: String) -> void:
+	if busy or sim == null:
+		return
+	var state: BattleState = sim.get_state()
+	if state.phase != &"player":
+		return
+	if order_id == "set_piece":
+		if selected_unit == &"":
+			hud.set_tip("请先选中一个我方连队，再下达团部定点强攻")
+			return
+		_execute_cmd({"type": "use_hq_order", "order": "set_piece", "unit": selected_unit})
+	else:
+		# 优先锁定当前检视敌军或离选中连队最近的活跃敌军
+		var tgt: StringName = inspected_enemy
+		if tgt == &"" or state.get_unit(tgt) == null or not state.get_unit(tgt).is_active():
+			var su: UnitState = state.get_unit(selected_unit)
+			var best_d: int = 999
+			for e: UnitState in state.active_units(&"enemy"):
+				var d: int = HexUtil.distance(su.hex, e.hex) if su != null else 0
+				if d < best_d:
+					best_d = d
+					tgt = e.id
+		if tgt != &"":
+			_execute_cmd({"type": "use_hq_order", "order": order_id, "target": tgt})
+
+
 func _refresh_hud() -> void:
 	if sim == null:
 		return
 	var state: BattleState = sim.get_state()
 	hud.refresh_state(state, selected_unit, busy, sim.can_undo_move())
+	hud.update_tactical_cards(state.tactical_cards, state.phase == &"player" and not busy, state.hq_cp, state.hq_cp_max)
+	hud.update_minimap(state)
 	var u_orders: Array[StringName] = []
 	if selected_unit != &"":
 		var su: UnitState = state.get_unit(selected_unit)
@@ -1469,6 +1538,25 @@ func _play_one_event(ev: Dictionary) -> void:
 					fx.dust_ring(mp_pos)
 				fx.popup(mp_pos + Vector3(0, 0.80, 0), "埋设%s" % mp_name, Color(0.95, 0.78, 0.30), 46, 1.1)
 			hud.push_log("[color=#e0b860]【埋设地雷】%s 在阵地埋设了%s[/color]" % [_unit_name(mp_u), mp_name])
+		"hq_order_used":
+			var hq_name: String = str(ev.get("name", ev.get("order", "")))
+			var hq_sum: String = str(ev.get("summary", ""))
+			Sfx.play(&"ui_stamp_confirm")
+			hud.show_banner("团部指令 · %s" % hq_name, UiTheme.BRONZE_GOLD, 1.4)
+			hud.push_log("[color=#f2bf52]【团部指令】%s[/color]" % (hq_sum if hq_sum != "" else hq_name))
+			_sync_all_pieces()
+		"forced_march":
+			var fm_u: StringName = StringName(ev.get("unit", &""))
+			Sfx.play(&"ui_click")
+			hud.push_log("[color=#7ac482]【急行军】%s 放弃本回合攻击权，额外获得 +2 AP 机动！[/color]" % _unit_name(fm_u))
+			_sync_all_pieces()
+		"card_used":
+			var cu_name: String = str(ev.get("name", ev.get("card", "")))
+			var cu_sum: String = str(ev.get("summary", ""))
+			Sfx.play(&"ui_stamp_confirm")
+			hud.show_banner("团部战术卡 · %s" % cu_name, UiTheme.BRONZE_GOLD, 1.5)
+			hud.push_log("[color=#f2bf52]【团部战术卡】%s[/color]" % (cu_sum if cu_sum != "" else cu_name))
+			_sync_all_pieces()
 		"mine_triggered":
 			var mt_h: Vector2i = HexUtil.from_array(ev.get("hex", Vector2i.ZERO))
 			var mt_tgt: StringName = StringName(ev.get("target", &""))

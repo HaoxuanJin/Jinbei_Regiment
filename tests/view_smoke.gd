@@ -340,9 +340,26 @@ func _test_battle_controller_replay() -> void:
 	var hq_texts: String = _collect_texts(hub._content_box)
 	_chk(hq_texts.contains("最多 4 支连队"), "BaseHub renders facility level desc from levels[lv].desc")
 	_chk(hub.selected_deploy_ids.size() == 4, "BaseHub selects 4 default deploy units at Lv1")
+	# M4.2/M4.3 BaseHub 教导队与团部战术卡回归
+	hub.active_tab = "academy"
+	hub._refresh_all()
+	_chk(hub.state.facility_level("academy") == 1, "BaseHub academy unlocked Lv1")
+	_chk(hub.state.equipped_cards.size() == 2, "BaseHub starts with 2 equipped HQ tactical cards")
 	remove_child(hub)
 	hub.free()
 	ViewSettings.campaign = null
+
+	# 7) M4.4 22x14 大地图 HexBoard 自适应网格 + TacticalMinimap 回归
+	var big_lv: Dictionary = LevelLoader.load_level(LevelLoader.level_path_for_id("l04_armored_column"))
+	var big_board: HexBoard = HexBoard.new()
+	add_child(big_board)
+	big_board.build(big_lv.get("terrain", []), [])
+	_chk(big_board.has_hex(HexUtil.offset_to_axial(Vector2i(21, 13))), "l04 22x14 HexBoard builds corner (21,13)")
+	var mm: TacticalMinimap = TacticalMinimap.new()
+	add_child(mm)
+	mm.free()
+	remove_child(big_board)
+	big_board.free()
 
 
 func _collect_texts(n: Node) -> String:

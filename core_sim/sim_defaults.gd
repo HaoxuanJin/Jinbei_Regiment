@@ -21,7 +21,7 @@ static func terrain_table() -> Dictionary:
 
 static func orders_data() -> Dictionary:
 	return {
-		"step_weights": {"inf": 1.0, "mg": 1.35, "sword": 1.25, "eng": 1.1, "mortar": 1.3, "armor": 1.2, "vehicle": 0.8},
+		"step_weights": {"inf": 2, "mg": 3, "sword": 3, "eng": 3, "at": 3, "mortar": 3, "armor": 3, "vehicle": 2},
 		"stragglers": {"enemy_spawn_chance": 0.35, "player_spawn_chance": 0.25, "enemy_shatter_spawn_chance": 0.70, "pow_ammo_bonus": 1, "pow_alert_delta": -1, "pow_intel_shift": 1},
 		"uoc2": {
 			"supp_eff_per_point": 0.06, "supp_eff_min": 0.35, "odds_log_base": 1.45,

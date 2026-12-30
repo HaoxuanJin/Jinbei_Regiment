@@ -10,6 +10,7 @@ const SPECIAL_COLORS: Dictionary = {
 	&"mortar": Color(0.76, 0.34, 0.20),
 	&"sword": Color(0.78, 0.20, 0.18),
 	&"eng": Color(0.28, 0.60, 0.38),
+	&"at": Color(0.20, 0.44, 0.74),
 	&"armor": Color(0.50, 0.47, 0.36),
 	&"vehicle": Color(0.46, 0.43, 0.34),
 }
@@ -195,8 +196,8 @@ func _draw() -> void:
 					TacticalIcons.draw_special_symbol(self, sh_rect, kind, Color(0.02, 0.02, 0.02, 0.55))
 				TacticalIcons.draw_special_symbol(self, sym_rect, kind, tc)
 
-		if is_killed:
-			# UoC2 风格预计阵亡：在原兵牌正上方叠加醒目白色粗叉号 ✕（带暗底描边保证任何背景清晰锐利）
+		if is_killed or preview_tag == &"suppressed":
+			# M4.5 UoC2 视觉语义：预计阵亡/打散 = 醒目红色 ✕；预计压制 = 醒目白色 ✕（均带暗底描边保证清晰）
 			var pad_c: float = maxf(1.8, pip_size * 0.16)
 			var a0: Vector2 = rect.position + Vector2(pad_c, pad_c)
 			var a1: Vector2 = rect.position + Vector2(pip_size - pad_c, pip_size - pad_c)
@@ -204,7 +205,8 @@ func _draw() -> void:
 			var b1: Vector2 = rect.position + Vector2(pad_c, pip_size - pad_c)
 			var w_bg: float = maxf(3.0, pip_size * 0.22)
 			var w_fg: float = maxf(1.8, pip_size * 0.13)
+			var fg_col: Color = Color(0.98, 0.24, 0.20, 0.98) if is_killed else Color(0.98, 0.98, 0.98, 0.95)
 			draw_line(a0, a1, Color(0.04, 0.02, 0.02, 0.92), w_bg, true)
 			draw_line(b0, b1, Color(0.04, 0.02, 0.02, 0.92), w_bg, true)
-			draw_line(a0, a1, Color(0.99, 0.99, 0.99, 0.98), w_fg, true)
-			draw_line(b0, b1, Color(0.99, 0.99, 0.99, 0.98), w_fg, true)
+			draw_line(a0, a1, fg_col, w_fg, true)
+			draw_line(b0, b1, fg_col, w_fg, true)

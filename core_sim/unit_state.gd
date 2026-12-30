@@ -4,13 +4,14 @@ extends RefCounted
 ## 表现层只读；修改一律经 BattleSim。
 
 const STEP_WEIGHTS: Dictionary = {
-	&"inf": 1.0,
-	&"mg": 1.35,
-	&"sword": 1.25,
-	&"eng": 1.1,
-	&"mortar": 1.3,
-	&"armor": 1.2,
-	&"vehicle": 0.8,
+	&"inf": 2.0,
+	&"mg": 3.0,
+	&"sword": 3.0,
+	&"eng": 3.0,
+	&"at": 3.0,
+	&"mortar": 3.0,
+	&"armor": 3.0,
+	&"vehicle": 2.0,
 }
 
 var id: StringName = &""
@@ -60,6 +61,18 @@ var exerts_zoc: bool = true
 var fatigue: int = 0
 var equipment: Array[String] = []
 var mines_left: Array[String] = []
+## M4.1 装甲与反甲 + M4.3 团部战术卡本回合临时增益
+var armor: int = 0
+var anti_tank: int = 0
+var card_at_bonus: int = 0
+var card_ignore_cover: bool = false
+var card_bugle_bonus: int = 0
+var card_guide_active: bool = false
+## M4.5 方案B：默认每回合 1 次攻击权 + 急行军弃攻换 +2 AP 机动 + 团部协同定点强攻偏移
+var max_attacks_per_turn: int = 1
+var attacks_left: int = 1
+var forced_marched: bool = false
+var hq_set_piece_bonus: int = 0
 
 
 func init_steps(step_kinds: Array) -> void:
@@ -150,18 +163,20 @@ func recover_steps(count: int) -> int:
 	return done
 
 
-## M2.5 §1 有效战力：按活跃步数槽权重累加；全部被压制时保留极低防御基数防止除零
+## M4.5 UoC2 整数有效战力：我军步兵每步 2、特种步 3；日军精锐每步 +1（步兵 3 / 特种 4），一眼可心算！
 func effective_strength(weights: Dictionary = STEP_WEIGHTS) -> float:
 	if steps.is_empty():
 		return 0.0
-	var total: float = 0.0
+	var total: int = 0
+	var elite_bonus: int = 1 if (faction == &"enemy" and not has_tag(&"truck") and not has_tag(&"motorcycle")) else 0
 	for s: Dictionary in steps:
 		if StringName(s.get("state", &"active")) == &"active":
 			var k: StringName = StringName(s.get("kind", &"inf"))
-			total += float(weights.get(k, weights.get(String(k), 1.0)))
-	if total <= 0.0:
-		return maxf(0.35, float(steps.size()) * 0.30)
-	return total
+			var base_w: int = roundi(float(weights.get(k, weights.get(String(k), 2.0))))
+			total += base_w + elite_bonus
+	if total <= 0:
+		return 1.0
+	return float(total)
 
 
 func firepower() -> int:
@@ -229,4 +244,5 @@ func to_dict() -> Dictionary:
 		"status": String(status), "carried_loot": carried_loot.duplicate(),
 		"commander_fate": String(commander_fate), "supp_recovery": supp_recovery,
 		"immobile": immobile, "road_only": road_only, "exerts_zoc": exerts_zoc,
+		"armor": armor, "anti_tank": anti_tank,
 	}

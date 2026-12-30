@@ -25,16 +25,23 @@ var resources: Dictionary = {
 	"prestige": 80,   # 边币 / 声望
 }
 
-## 7 座根据地设施等级（M3 激活 4 核心 Lv1，其余 3 座 Lv0 占位预留）
+## 7 座根据地设施等级（M4 激活 5 核心 Lv1：团部/操练场/军械库/医院/教导队，其余 2 座 Lv0 占位）
 var facilities: Dictionary = {
 	"hq_cave": 1,
 	"drill_ground": 1,
 	"arsenal": 1,
 	"hospital": 1,
-	"academy": 0,
+	"academy": 1,
 	"coop": 0,
 	"militia_tree": 0,
 }
+
+## M4.2 教导队在训稀缺特种兵队列：[{kind, item_id, name, ready_xun}]
+var academy_queue: Array[Dictionary] = []
+
+## M4.3 团部战术卡库存与本战携带槽：card_id -> count / Array[String]
+var tactical_cards_stock: Dictionary = {}
+var equipped_cards: Array[String] = []
 
 ## 现役与历史编制池：[{id, name, template, steps, max_steps, xp, veterancy, ammo, max_ammo, fatigue, status, commander, equipment}]
 var roster: Array[Dictionary] = []
@@ -73,8 +80,19 @@ static func create_new(p_seed: int = 193909) -> CampaignState:
 		var tpl: Dictionary = templates.get(tpl_id, {})
 		var tags: Array = tpl.get("tags", [])
 		var steps_arr: Array[String] = []
-		for s: Variant in d.get("steps", tpl.get("steps", ["inf", "inf", "inf", "inf"])):
-			steps_arr.append(str(s))
+		# M4.2 稀缺特种兵初始编制：第 1 旬全团仅留 1 枚 [E]（一营一连）+ 1 枚 [M]（重火力排），0 [AT] / 0 [●]
+		var uid_s: String = str(d.get("id", ""))
+		if uid_s == "c1_1":
+			steps_arr = ["eng", "inf", "inf", "inf", "inf"]
+		elif uid_s == "c1_2":
+			steps_arr = ["inf", "inf", "inf", "inf", "inf"]
+		elif uid_s == "hmg":
+			steps_arr = ["mg", "inf", "inf", "inf"]
+		elif uid_s == "sword":
+			steps_arr = ["sword", "inf", "inf", "inf", "inf"]
+		else:
+			for s: Variant in d.get("steps", tpl.get("steps", ["inf", "inf", "inf", "inf"])):
+				steps_arr.append(str(s))
 		var vet: int = int(d.get("veterancy", 0))
 		var max_st: int = maxi(steps_arr.size(), (tpl.get("steps", []) as Array).size())
 		var max_am: int = int(tpl.get("ammo", 6))
@@ -99,6 +117,12 @@ static func create_new(p_seed: int = 193909) -> CampaignState:
 		"stone_mine": 1,
 		"grenades": 1,
 	}
+	# M4.3 初始配发 1 张《吹响冲锋号》与 1 张《集束手榴弹》供首战上手体验
+	st.tactical_cards_stock = {
+		"charge_bugle": 1,
+		"bundle_grenade": 1,
+	}
+	st.equipped_cards = ["charge_bugle", "bundle_grenade"]
 	st.refresh_mission_board()
 	return st
 
@@ -195,6 +219,13 @@ func refresh_mission_board() -> void:
 			"reward_hint": "主产：人力（民兵新兵） · 声望 · 轻武器",
 			"difficulty": "高危阻击",
 		},
+		{
+			"id": "m_l04_x%d" % turn_xun,
+			"level_id": "l04_armored_column",
+			"name": "大地图：伏击日军装甲纵队与村镇营救（22×14）",
+			"reward_hint": "主产：九二式步兵炮 · 钢铁 · 药品 · 高额声望（含日军豆丁坦克与装甲车！）",
+			"difficulty": "甲级硬仗",
+		},
 	]
 
 
@@ -215,6 +246,9 @@ func to_dict() -> Dictionary:
 		"pending_telegrams": pending_telegrams.duplicate(true),
 		"memorial": memorial.duplicate(true),
 		"mission_board": mission_board.duplicate(true),
+		"academy_queue": academy_queue.duplicate(true),
+		"tactical_cards_stock": tactical_cards_stock.duplicate(true),
+		"equipped_cards": equipped_cards.duplicate(),
 	}
 
 
@@ -264,6 +298,21 @@ static func from_dict(d: Dictionary) -> CampaignState:
 	for mb_v: Variant in d.get("mission_board", []):
 		if mb_v is Dictionary:
 			st.mission_board.append((mb_v as Dictionary).duplicate(true))
+	st.academy_queue.clear()
+	for aq_v: Variant in d.get("academy_queue", []):
+		if aq_v is Dictionary:
+			var aqd: Dictionary = (aq_v as Dictionary).duplicate(true)
+			if aqd.has("ready_xun"):
+				aqd["ready_xun"] = int(aqd["ready_xun"])
+			st.academy_queue.append(aqd)
+	st.tactical_cards_stock.clear()
+	var tcs: Variant = d.get("tactical_cards_stock", {})
+	if tcs is Dictionary:
+		for ck: Variant in (tcs as Dictionary).keys():
+			st.tactical_cards_stock[str(ck)] = int((tcs as Dictionary)[ck])
+	st.equipped_cards.clear()
+	for ec_v: Variant in d.get("equipped_cards", []):
+		st.equipped_cards.append(str(ec_v))
 	if st.mission_board.is_empty():
 		st.refresh_mission_board()
 	return st

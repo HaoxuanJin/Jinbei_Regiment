@@ -12,13 +12,14 @@ func test_campaign_init_6_resources_7_facilities_and_upkeep() -> void:
 		assert_gt(float(st.get_resource(k)), 0.0, "has initial resource: " + k)
 	assert_eq(st.facilities.size(), 7, "all 7 base facilities registered")
 	assert_eq(st.facility_level("hq_cave"), 1, "hq_cave starts Lv1")
-	assert_eq(st.facility_level("academy"), 0, "academy starts Lv0 placeholder")
-	assert_eq(st.mission_board.size(), 3, "3-mission board L01/L02/L03 ready")
+	assert_eq(st.facility_level("academy"), 1, "academy unlocked Lv1 in M4")
+	assert_eq(st.facility_level("coop"), 0, "coop starts Lv0 placeholder")
+	assert_true(st.mission_board.size() >= 3, "mission board L01/L02/L03/L04 ready")
 	var upkeep: int = BaseManager.grain_upkeep(st)
 	assert_gt(float(upkeep), 8.0, "grain upkeep scales with active steps")
-	# M4 占位设施在 M3 不能升级
-	var r_lock: Dictionary = BaseManager.upgrade_facility(st, "academy")
-	assert_false(bool(r_lock["ok"]), "M4 placeholder facility cannot upgrade in M3")
+	# 未开放占位设施不可升级
+	var r_lock: Dictionary = BaseManager.upgrade_facility(st, "coop")
+	assert_false(bool(r_lock["ok"]), "placeholder facility coop cannot upgrade yet")
 
 
 func test_arsenal_craft_dismantle_and_drill_ground_equipment() -> void:

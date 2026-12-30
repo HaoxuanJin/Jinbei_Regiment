@@ -571,7 +571,12 @@ func _rebuild_continuous_terrain() -> void:
 	var x1: float = _bounds_max.x + pad
 	var z0: float = _bounds_min.z - pad
 	var z1: float = _bounds_max.z + pad
+	var span_w: float = x1 - x0
 	var step: float = 0.22
+	if span_w >= 48.0:
+		step = 0.40
+	elif span_w >= 38.0:
+		step = 0.34
 	var nx: int = maxi(8, int(ceil((x1 - x0) / step)))
 	var nz: int = maxi(8, int(ceil((z1 - z0) / step)))
 	var dx: float = (x1 - x0) / float(nx)

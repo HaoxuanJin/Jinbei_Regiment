@@ -63,6 +63,25 @@
 				{"item": null, "weight": 6}
 			]
 		},
+		"jp_armored_car": {
+			"rolls": 1,
+			"entries": [
+				{"item": "type11_lmg", "weight": 30, "count": [1, 1]},
+				{"item": "radio_set", "weight": 25, "count": [1, 1]},
+				{"item": "rifle_ammo", "weight": 35, "count": [150, 300]},
+				{"item": null, "weight": 10}
+			]
+		},
+		"jp_tankette": {
+			"rolls": 2,
+			"entries": [
+				{"item": "type11_lmg", "weight": 32, "count": [1, 1]},
+				{"item": "radio_set", "weight": 28, "count": [1, 1]},
+				{"item": "field_binoculars", "weight": 20, "count": [1, 1]},
+				{"item": "rifle_ammo", "weight": 15, "count": [200, 400]},
+				{"item": null, "weight": 5}
+			]
+		},
 		"default": {
 			"rolls": 1,
 			"entries": [

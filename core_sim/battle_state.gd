@@ -51,6 +51,11 @@ var intel_reveals: Array[Dictionary] = []     # [{source, round, kind, target_un
 ## M3.2 土造地雷（Vector2i -> {kind, faction, kills, suppressions, vehicle_bonus_kills, burns_sorghum}）与缺粮状态
 var mines: Dictionary = {}
 var starving: bool = false
+## M4.3 团部一次性消耗战术卡（剩余可用卡 + 已消耗卡记录）与 M4.5 每回合团部指挥点（HQ CP）
+var tactical_cards: Array[String] = []
+var cards_used: Array[String] = []
+var hq_cp: int = 1
+var hq_cp_max: int = 1
 
 
 # ---------------- 地图查询 ----------------

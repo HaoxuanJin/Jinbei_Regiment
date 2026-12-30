@@ -21,7 +21,8 @@ func update_plates(cam: Camera3D, state: BattleState, unit_pieces: Dictionary, b
 			continue
 		seen_u[id] = true
 		var p: Piece = unit_pieces[id]
-		var world_p: Vector3 = p.global_position + Vector3(0, p.head_height() + 0.14, 0)
+		# M4.5 UoC2 风格：兵牌锚定在棋子脚底/腿部正下方，绝不遮挡 4 人写实班组与载具形象
+		var world_p: Vector3 = p.global_position + Vector3(0, 0.04, 0)
 		var plate: PanelContainer = _get_or_make_unit_plate(id, u.faction)
 		if cam.is_position_behind(world_p):
 			plate.visible = false
@@ -63,7 +64,7 @@ func update_plates(cam: Camera3D, state: BattleState, unit_pieces: Dictionary, b
 		plate.scale = Vector2(scale_k, scale_k)
 		plate.set_meta("last_scale", scale_k)
 		var sz: Vector2 = plate.get_combined_minimum_size()
-		plate.position = Vector2(sp.x - sz.x * scale_k * 0.5, sp.y - sz.y * scale_k - 6.0)
+		plate.position = Vector2(sp.x - sz.x * scale_k * 0.5, sp.y + 4.0)
 	for old_id: Variant in _unit_plates.keys():
 		if not seen_u.has(old_id):
 			(_unit_plates[old_id] as Control).visible = false
@@ -94,13 +95,13 @@ func _get_or_make_unit_plate(id: StringName, faction: StringName) -> PanelContai
 		return _unit_plates[id]
 	var p: PanelContainer = PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg: Color = Color(0.08, 0.10, 0.12, 0.86) if faction == &"player" else Color(0.16, 0.08, 0.07, 0.86)
-	var bd: Color = Color(0.36, 0.62, 0.42, 0.92) if faction == &"player" else Color(0.82, 0.30, 0.24, 0.92)
+	var bg: Color = Color(0.06, 0.08, 0.10, 0.62) if faction == &"player" else Color(0.14, 0.06, 0.05, 0.62)
+	var bd: Color = Color(0.36, 0.62, 0.42, 0.78) if faction == &"player" else Color(0.82, 0.30, 0.24, 0.78)
 	var sb: StyleBoxFlat = ViewSettings.make_box(bg, bd, 1, 3)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	sb.content_margin_left = 5
+	sb.content_margin_right = 5
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
 	p.add_theme_stylebox_override("panel", sb)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)

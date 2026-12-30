@@ -363,6 +363,8 @@ func _refresh_content() -> void:
 			_build_arsenal()
 		"hospital":
 			_build_hospital()
+		"academy":
+			_build_academy()
 
 
 func _build_m4_preview(fdef: Dictionary) -> void:
@@ -386,6 +388,71 @@ func _build_m4_preview(fdef: Dictionary) -> void:
 	desc.add_theme_color_override("font_color", UiTheme.PAPER_INK)
 	desc.add_theme_font_size_override("font_size", 16)
 	vb.add_child(desc)
+
+
+# =====================================================================
+# 5. M4.2 教导队：稀缺特种兵（[E]工兵 / [AT]反甲组）1 旬脱产集训
+# =====================================================================
+
+func _build_academy() -> void:
+	var note: Label = Label.new()
+	note.text = "特种兵乃全团稀缺宝贝：每旬仅可脱产集训 1 组（历时 1 旬结业入军械库，再前往操练场编配给主力连队；若该连队覆灭则特种兵永久损失！）。"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	note.add_theme_font_size_override("font_size", 13)
+	_content_box.add_child(note)
+
+	if not state.academy_queue.is_empty():
+		var qp: PanelContainer = PanelContainer.new()
+		qp.add_theme_stylebox_override("panel", UiTheme.paper_panel(14, 10))
+		_content_box.add_child(qp)
+		var qvb: VBoxContainer = VBoxContainer.new()
+		qp.add_child(qvb)
+		for tr_item: Dictionary in state.academy_queue:
+			var ql: Label = Label.new()
+			ql.text = "【在训中】%s — 预计第 %d 旬结业入库" % [str(tr_item.get("name", "")), int(tr_item.get("ready_xun", state.turn_xun + 1))]
+			ql.add_theme_color_override("font_color", UiTheme.PENCIL_RED)
+			ql.add_theme_font_size_override("font_size", 15)
+			qvb.add_child(ql)
+
+	var tracks: Array = [
+		["eng", "工兵爆破手 [E]", "解锁工兵破路、强攻炮楼 +3 爆破偏移、近战反甲 +1"],
+		["at", "战防枪反甲组 [AT]", "极稀缺反装甲骨干：提供 anti_tank +2，正面击穿日军装甲车与豆丁坦克！"],
+	]
+	for tr_arr: Array in tracks:
+		var k: String = str(tr_arr[0])
+		var cost: Dictionary = BaseManager.academy_training_cost(state, k)
+		var rp: PanelContainer = PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", UiTheme.steel_sub_panel(12, 10))
+		_content_box.add_child(rp)
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		rp.add_child(hb)
+		var ivb: VBoxContainer = VBoxContainer.new()
+		ivb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(ivb)
+		var nl: Label = Label.new()
+		nl.text = "%s  （集训消耗：%s · 历时 1 旬）" % [str(tr_arr[1]), _format_cost(cost)]
+		nl.add_theme_font_size_override("font_size", 15)
+		ivb.add_child(nl)
+		var dl: Label = Label.new()
+		dl.text = str(tr_arr[2])
+		dl.add_theme_font_size_override("font_size", 13)
+		dl.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+		ivb.add_child(dl)
+		var bt: Button = Button.new()
+		bt.text = "本旬已满员" if not state.academy_queue.is_empty() else "开班集训"
+		bt.custom_minimum_size = Vector2(128, 38)
+		bt.disabled = (not state.academy_queue.is_empty()) or (not state.can_afford(cost))
+		if not bt.disabled:
+			UiTheme.style_red_stamp_button(bt)
+		bt.pressed.connect(func() -> void:
+			var res: Dictionary = BaseManager.start_academy_training(state, k)
+			Sfx.play(&"ui_stamp_confirm")
+			_show_toast(str(res["msg"]), UiTheme.ARMY_GREEN if bool(res["ok"]) else UiTheme.ALERT_RED)
+			_refresh_all()
+		)
+		hb.add_child(bt)
 
 
 # =====================================================================
@@ -549,6 +616,68 @@ func _build_hq_cave() -> void:
 		fl.add_theme_color_override("font_color", _fatigue_color(fat) if checked else UiTheme.ARMY_GREEN)
 		fl.add_theme_font_size_override("font_size", 13)
 		hb.add_child(fl)
+
+	# C2) M4.3 战前筹备与携带团部战术卡（一次性消耗制）
+	var card_cap: int = BaseManager.max_card_slots(state)
+	var c_hdr: Label = Label.new()
+	c_hdr.text = "三、团部指挥战术卡（已携带 %d / %d 槽；战前消耗资源筹备，局内 0 AP 一次性释放，未使用实体物资卡战后退库）" % [state.equipped_cards.size(), card_cap]
+	c_hdr.add_theme_font_size_override("font_size", 16)
+	c_hdr.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD)
+	_content_box.add_child(c_hdr)
+	var cards_meta: Dictionary = BaseManager.tactical_cards_data()
+	var c_grid: VBoxContainer = VBoxContainer.new()
+	c_grid.add_theme_constant_override("separation", 5)
+	_content_box.add_child(c_grid)
+	for cid_v: Variant in cards_meta.keys():
+		var cid: String = str(cid_v)
+		var cdef: Dictionary = cards_meta[cid]
+		var stk: int = int(state.tactical_cards_stock.get(cid, 0))
+		var is_eq: bool = state.equipped_cards.has(cid)
+		var cost: Dictionary = cdef.get("cost", {})
+		var crow: PanelContainer = PanelContainer.new()
+		crow.add_theme_stylebox_override("panel", UiTheme.paper_inner(10, 6) if is_eq else UiTheme.steel_sub_panel(10, 6))
+		c_grid.add_child(crow)
+		var chb: HBoxContainer = HBoxContainer.new()
+		chb.add_theme_constant_override("separation", 10)
+		crow.add_child(chb)
+		var cinfo: VBoxContainer = VBoxContainer.new()
+		cinfo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chb.add_child(cinfo)
+		var cn_lb: Label = Label.new()
+		cn_lb.text = "《%s》  库存: %d  |  筹备: %s" % [str(cdef.get("name", cid)), stk, _format_cost(cost)]
+		cn_lb.add_theme_font_size_override("font_size", 14)
+		cn_lb.add_theme_color_override("font_color", UiTheme.PENCIL_RED if is_eq else UiTheme.TEXT_LIGHT)
+		cinfo.add_child(cn_lb)
+		var cd_lb: Label = Label.new()
+		cd_lb.text = str(cdef.get("desc", ""))
+		cd_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cd_lb.add_theme_font_size_override("font_size", 12)
+		cd_lb.add_theme_color_override("font_color", UiTheme.PAPER_INK_DIM if is_eq else UiTheme.TEXT_DIM)
+		cinfo.add_child(cd_lb)
+		var b_buy: Button = Button.new()
+		b_buy.text = "筹备 +1"
+		b_buy.custom_minimum_size = Vector2(82, 32)
+		b_buy.disabled = not state.can_afford(cost)
+		b_buy.pressed.connect(func() -> void:
+			var res: Dictionary = BaseManager.buy_tactical_card(state, cid)
+			Sfx.play(&"ui_click")
+			_show_toast(str(res["msg"]), UiTheme.ARMY_GREEN if bool(res["ok"]) else UiTheme.ALERT_RED)
+			_refresh_all()
+		)
+		chb.add_child(b_buy)
+		var b_eq: Button = Button.new()
+		b_eq.text = "✓ 已携带" if is_eq else "携带出战"
+		b_eq.custom_minimum_size = Vector2(92, 32)
+		b_eq.disabled = (not is_eq) and (stk <= 0 or state.equipped_cards.size() >= card_cap)
+		if is_eq:
+			UiTheme.style_red_stamp_button(b_eq)
+		b_eq.pressed.connect(func() -> void:
+			var res: Dictionary = BaseManager.toggle_equip_card(state, cid)
+			Sfx.play(&"ui_select")
+			_show_toast(str(res["msg"]), UiTheme.BRONZE_GOLD if bool(res["ok"]) else UiTheme.ALERT_RED)
+			_refresh_all()
+		)
+		chb.add_child(b_eq)
 
 	# D) 盖章出击按钮（若主力减员至 < 4 连，提供紧急扩编按钮防软锁）
 	var launch_hb: HBoxContainer = HBoxContainer.new()

@@ -40,6 +40,8 @@ const THUMB_SLUGS: Dictionary = {
 	&"jp_truck_supply": "jp_supply_truck",
 	&"jp_truck_gun": "type92_infantry_gun",
 	&"jp_sidecar": "jp_sidecar_moto",
+	&"jp_armored_car": "jp_sidecar_moto",
+	&"jp_tankette": "jp_supply_truck",
 	&"jp_blockhouse": "jp_brick_blockhouse",
 	&"jp_infantry": "jp_infantry_squad",
 	&"jp_truck": "jp_supply_truck",

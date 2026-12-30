@@ -3,7 +3,8 @@
 	"specialist_upgrades": {
 		"type11_lmg": {"step_kind": "mg", "name": "歪把子轻机枪", "desc": "将连队 1 个普通步兵圆点升级为 [M] 机枪特种兵牌（解锁 1 格机枪压制，享攻方减损 +1）。"},
 		"type89_discharger": {"step_kind": "mortar", "name": "掷弹筒", "desc": "将连队 1 个普通步兵圆点升级为 [●] 迫击炮/掷弹筒特种兵牌（解锁 2 格远程免反击曲射）。"},
-		"eng_kit": {"step_kind": "eng", "name": "工兵爆破具", "desc": "将连队 1 个普通步兵圆点升级为 [E] 工兵特种兵牌（解锁破路与炮楼 +3 爆破）。"},
+		"eng_kit": {"step_kind": "eng", "name": "工兵爆破具", "desc": "将连队 1 个普通步兵圆点升级为 [E] 工兵特种兵牌（极稀缺：解锁破路、炮楼 +3 爆破、近战反甲 +1）。"},
+		"at_rifle_kit": {"step_kind": "at", "name": "战防枪反甲组", "desc": "将连队 1 个普通步兵圆点升级为 [AT] 反坦克特种兵牌（极稀缺：反甲 +2，可正面击穿日军轻战车与装甲车）。"},
 		"dadao_set": {"step_kind": "sword", "name": "精钢大刀组", "desc": "将连队 1 个普通步兵圆点升级为 [⚔] 大刀特种兵牌（增强白刃突击）。"}
 	},
 	"accessories": {
@@ -67,14 +68,6 @@
 			"cost": {"steel": 2, "ammo": 1},
 			"name": "土法造石雷",
 			"desc": "凿山石装黑火药，造出 1 枚可携行埋设的「土造石雷」。"
-		},
-		"eng_kit": {
-			"output": "eng_kit",
-			"count": 1,
-			"min_arsenal_level": 1,
-			"cost": {"steel": 3, "ammo": 1},
-			"name": "组装工兵爆破具",
-			"desc": "打造炸药包与破路镐，可将普通步兵升级为 [E] 工兵特种兵牌。"
 		},
 		"tripwire_mine": {
 			"output": "tripwire_mine",

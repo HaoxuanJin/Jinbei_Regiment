@@ -28,6 +28,9 @@ signal briefing_pressed
 signal restart_pressed
 signal title_pressed
 signal base_hub_pressed
+signal card_selected(card_id: String)
+signal hq_order_selected(order_id: String)
+signal minimap_pan_requested(hex: Vector2i)
 
 const ORDER_NAMES: Dictionary = {
 	&"move": "移动",
@@ -44,6 +47,7 @@ const ORDER_NAMES: Dictionary = {
 	&"drag_attach": "挂炮",
 	&"drag_release": "放下",
 	&"extract": "撤离",
+	&"forced_march": "急行军",
 	&"hold": "休整",
 }
 
@@ -81,6 +85,10 @@ var btn_briefing: Button
 var briefing_modal: BriefingModal
 var settings_modal: SettingsModal
 var settlement: SettlementOverlay
+var card_frame: PanelContainer
+var card_bar: HBoxContainer
+var minimap_panel: PanelContainer
+var minimap: TacticalMinimap
 var _withdraw_dialog: ConfirmationDialog
 var _hotkey_orders: Array[StringName] = []
 var _banner_tween: Tween
@@ -102,6 +110,8 @@ func _ready() -> void:
 	_build_top_right_turn_cluster(root)
 	_build_right_unit_column(root)
 	_build_bottom_command_bar(root)
+	_build_tactical_card_bar(root)
+	_build_minimap(root)
 	_build_right_preview_and_drawer(root)
 	_build_hover_bubble(root)
 	_build_banner(root)
@@ -148,6 +158,89 @@ func _process(delta: float) -> void:
 		btn_end_turn.modulate = Color(1.0, 0.92 + 0.08 * k, 0.72 + 0.25 * k)
 	elif btn_end_turn != null:
 		btn_end_turn.modulate = Color.WHITE
+
+
+func _build_tactical_card_bar(root: Control) -> void:
+	card_frame = PanelContainer.new()
+	card_frame.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	card_frame.offset_left = 14
+	card_frame.offset_right = 760
+	card_frame.offset_top = -146
+	card_frame.offset_bottom = -96
+	card_frame.add_theme_stylebox_override("panel", UiTheme.opaque_steel_frame(8, 6))
+	card_frame.visible = false
+	root.add_child(card_frame)
+	card_bar = HBoxContainer.new()
+	card_bar.add_theme_constant_override("separation", 6)
+	card_frame.add_child(card_bar)
+
+
+func update_tactical_cards(cards: Array[String], enabled: bool, hq_cp: int = 1, hq_cp_max: int = 1) -> void:
+	if card_frame == null or card_bar == null:
+		return
+	for c: Node in card_bar.get_children():
+		c.queue_free()
+	card_frame.visible = true
+	var can_act: bool = enabled and hq_cp > 0
+	var tag: Label = Label.new()
+	tag.text = "团部CP %d/%d:" % [hq_cp, hq_cp_max]
+	tag.add_theme_font_size_override("font_size", 12)
+	tag.add_theme_color_override("font_color", UiTheme.BRONZE_GOLD if hq_cp > 0 else UiTheme.TEXT_DIM)
+	card_bar.add_child(tag)
+	# M4.5 常驻团部指令（与王牌战术卡共享每回合 CP）
+	var hq_defs: Array = [
+		["set_piece", "定点+1", "消耗 1 团部 CP：选中连队下次攻击 +1 偏移"],
+		["feint_hq", "佯攻破警", "消耗 1 团部 CP：破除就近敌军警戒并压制 1 步"],
+		["fire_support", "火力压制", "消耗 1 团部 CP + 重火力 1 弹：压制敌军 2 步"],
+	]
+	for hd: Array in hq_defs:
+		var oid_s: String = str(hd[0])
+		var bh: Button = Button.new()
+		bh.text = str(hd[1])
+		bh.tooltip_text = str(hd[2])
+		bh.custom_minimum_size = Vector2(74, 32)
+		bh.add_theme_font_size_override("font_size", 12)
+		bh.disabled = not can_act
+		bh.pressed.connect(func() -> void: hq_order_selected.emit(oid_s))
+		card_bar.add_child(bh)
+	var meta: Dictionary = BaseManager.tactical_cards_data()
+	for cid: String in cards:
+		var cdef: Dictionary = meta.get(cid, {})
+		var b: Button = Button.new()
+		b.text = "★" + str(cdef.get("name", cid))
+		b.tooltip_text = str(cdef.get("desc", ""))
+		b.custom_minimum_size = Vector2(96, 32)
+		b.add_theme_font_size_override("font_size", 12)
+		b.disabled = not can_act
+		if can_act:
+			UiTheme.style_red_stamp_button(b)
+		b.pressed.connect(func() -> void: card_selected.emit(cid))
+		card_bar.add_child(b)
+
+
+func _build_minimap(root: Control) -> void:
+	minimap_panel = PanelContainer.new()
+	minimap_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	minimap_panel.offset_left = 14
+	minimap_panel.offset_right = 250
+	minimap_panel.offset_top = -308
+	minimap_panel.offset_bottom = -152
+	minimap_panel.add_theme_stylebox_override("panel", UiTheme.opaque_steel_frame(6, 6))
+	minimap_panel.visible = false
+	root.add_child(minimap_panel)
+	minimap = TacticalMinimap.new()
+	minimap.pan_requested.connect(func(hx: Vector2i) -> void: minimap_pan_requested.emit(hx))
+	minimap_panel.add_child(minimap)
+
+
+func update_minimap(st: BattleState) -> void:
+	if minimap != null:
+		minimap.update_state(st)
+
+
+func toggle_minimap() -> void:
+	if minimap_panel != null:
+		minimap_panel.visible = not minimap_panel.visible
 
 
 func _build_top_center_strip(root: Control) -> void:

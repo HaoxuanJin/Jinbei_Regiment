@@ -30,7 +30,7 @@ func test_uoc2_effective_strength_and_shifts() -> void:
 	var prev: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
 	assert_true(prev.valid, "mg_suppress valid at dist 1")
 	assert_eq(prev.total_shifts, 2, "expected shift sum +2, got %s" % str(prev.shifts))
-	assert_near(prev.atk_effective, 5.35, 1e-4, "unsuppressed atk_effective == 5.35")
+	assert_near(prev.atk_effective, 11.0, 1e-4, "unsuppressed atk_effective == 11 (4*2 + 3)")
 	assert_ge(float(prev.expected_kills_max), float(prev.expected_kills_min), "max >= min")
 	# 射程 1 的 volley 与 mg_suppress 在距离 2 均不可用
 	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(2, 1))
@@ -40,10 +40,10 @@ func test_uoc2_effective_strength_and_shifts() -> void:
 	assert_false(prev_mg_far.valid, "mg_suppress (range 1) invalid at dist 2")
 	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(3, 2))
 
-	# 压制最右侧 2 个 inf 步数 -> 有效兵力 5.35 - 2.0 = 3.35
+	# 压制最右侧 2 个 inf 步数 -> 有效兵力 11 - 4 = 7
 	sim.get_unit(&"p1").apply_step_suppressions(2)
 	var prev_sup: AttackPreview = sim.preview_attack(&"p1", &"mg_suppress", &"e1")
-	assert_near(prev_sup.atk_effective, 3.35, 1e-4, "2 inf suppressed -> 3.35 effective strength")
+	assert_near(prev_sup.atk_effective, 7.0, 1e-4, "2 inf suppressed -> 7 effective strength")
 	# 复位 p1 回 (2,1)，确保下面测 p2 单兵伏击白刃不叠 p1 夹击
 	sim.get_unit(&"p1").hex = HexUtil.offset_to_axial(Vector2i(2, 1))
 
@@ -103,7 +103,7 @@ func test_pinned_ammo_kill_refill_and_blockhouse_destruction() -> void:
 		"objectives": [{"id": "destroy_blockhouse", "kind": "secondary", "label": "拔炮楼", "target": "blockhouse"}],
 	})
 	var ctx: BaseSupportContext = BaseSupportContext.new()
-	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 100, 0, 6, {}, ["inf", "inf", "eng", "inf", "inf"]))
+	ctx.units.append(UnitLoadout.make("p1", "一连", "inf_company", 100, 0, 6, {}, ["eng", "inf", "inf", "inf", "inf"]))
 	var sim: BattleSim = BattleSim.create(lv, ctx, 100, false)
 	sim.auto_write_report = false
 	sim.enemy_ai_override = func(_s: BattleSim) -> void: pass

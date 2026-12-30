@@ -16,6 +16,7 @@ var level_id: String = ""
 var pows_captured: int = 0
 var stragglers_rallied: int = 0
 var intel_reveals: Array[Dictionary] = []
+var cards_used: Array[String] = []      # M4.3 本局已消耗的团部战术卡 ID 列表
 
 
 func to_dict() -> Dictionary:
@@ -26,6 +27,7 @@ func to_dict() -> Dictionary:
 		"events": events.duplicate(true), "seed": str(seed_value), "level_id": level_id,
 		"pows_captured": pows_captured, "stragglers_rallied": stragglers_rallied,
 		"intel_reveals": intel_reveals.duplicate(true),
+		"cards_used": cards_used.duplicate(),
 	}
 
 
@@ -57,6 +59,9 @@ static func from_dict(d: Dictionary) -> BattleSettlementReport:
 		for item: Variant in ir:
 			if item is Dictionary:
 				r.intel_reveals.append((item as Dictionary).duplicate(true))
+	r.cards_used.clear()
+	for cu: Variant in d.get("cards_used", []):
+		r.cards_used.append(str(cu))
 	return r
 
 

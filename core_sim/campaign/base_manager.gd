@@ -6,9 +6,11 @@ extends RefCounted
 
 const FACILITIES_PATH: String = "res://data/base_facilities.json"
 const EQUIPMENT_PATH: String = "res://data/equipment.json"
+const TACTICAL_CARDS_PATH: String = "res://data/tactical_cards.json"
 
 static var _facilities_cache: Dictionary = {}
 static var _equipment_cache: Dictionary = {}
+static var _cards_cache: Dictionary = {}
 
 
 static func facilities_data() -> Dictionary:
@@ -25,6 +27,14 @@ static func equipment_data() -> Dictionary:
 		if parsed is Dictionary:
 			_equipment_cache = parsed as Dictionary
 	return _equipment_cache
+
+
+static func tactical_cards_data() -> Dictionary:
+	if _cards_cache.is_empty() and FileAccess.file_exists(TACTICAL_CARDS_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(TACTICAL_CARDS_PATH))
+		if parsed is Dictionary:
+			_cards_cache = (parsed as Dictionary).get("cards", {}) as Dictionary
+	return _cards_cache
 
 
 static func _ok(msg: String, extra: Dictionary = {}) -> Dictionary:
@@ -54,6 +64,88 @@ static func max_deploy_count(state: CampaignState) -> int:
 
 static func max_equip_slots(state: CampaignState) -> int:
 	return 2 if state.facility_level("drill_ground") >= 2 else 1
+
+
+static func max_card_slots(state: CampaignState) -> int:
+	var slots: int = 2
+	if state.facility_level("hq_cave") >= 2:
+		slots += 1
+	if state.facility_level("academy") >= 2:
+		slots += 1
+	return slots
+
+
+static func max_hq_cp(state: CampaignState) -> int:
+	var cp: int = 1
+	if state.facility_level("hq_cave") >= 2:
+		cp += 1
+	if state.facility_level("academy") >= 2:
+		cp += 1
+	return cp
+
+
+# =====================================================================
+# M4.2 教导队：稀缺特种兵（[E]工兵 / [AT]反甲组）脱产集训（1 旬结业）
+# =====================================================================
+
+static func academy_training_cost(state: CampaignState, kind: String) -> Dictionary:
+	var base_steel: int = 8 if kind == "eng" else 10
+	var base_prestige: int = 40 if kind == "eng" else 50
+	if state.facility_level("academy") >= 2:
+		base_steel = maxi(1, roundi(float(base_steel) * 0.8))
+		base_prestige = maxi(1, roundi(float(base_prestige) * 0.8))
+	return {"steel": base_steel, "prestige": base_prestige}
+
+
+static func start_academy_training(state: CampaignState, kind: String) -> Dictionary:
+	if state.facility_level("academy") <= 0:
+		return _err("教导队尚未开放")
+	if not state.academy_queue.is_empty():
+		return _err("教导队本旬已有在训稀缺特种兵（每旬限训 1 组）")
+	if kind != "eng" and kind != "at":
+		return _err("教导队仅可集训工兵(eng)或战防枪反甲组(at)")
+	var cost: Dictionary = academy_training_cost(state, kind)
+	if not state.pay_cost(cost):
+		return _err("钢铁或声望不足，无法开班集训")
+	var item_id: String = "eng_kit" if kind == "eng" else "at_rifle_kit"
+	var cname: String = "工兵爆破具 [E]" if kind == "eng" else "战防枪反甲组 [AT]"
+	state.academy_queue.append({
+		"kind": kind, "item_id": item_id, "name": cname, "ready_xun": state.turn_xun + 1,
+	})
+	return _ok("教导队已开班集训 %s（第 %d 旬结业入库）" % [cname, state.turn_xun + 1])
+
+
+# =====================================================================
+# M4.3 团部战术卡：战前资源筹备与携行卡槽装配
+# =====================================================================
+
+static func buy_tactical_card(state: CampaignState, card_id: String) -> Dictionary:
+	var cards: Dictionary = tactical_cards_data()
+	if not cards.has(card_id):
+		return _err("未知战术卡：" + card_id)
+	var cdef: Dictionary = cards[card_id]
+	var cost: Dictionary = cdef.get("cost", {})
+	if not state.pay_cost(cost):
+		return _err("资源不足，无法筹备该战术卡")
+	state.tactical_cards_stock[card_id] = int(state.tactical_cards_stock.get(card_id, 0)) + 1
+	return _ok("已筹备团部战术卡《%s》" % str(cdef.get("name", card_id)))
+
+
+static func toggle_equip_card(state: CampaignState, card_id: String) -> Dictionary:
+	var cards: Dictionary = tactical_cards_data()
+	if not cards.has(card_id):
+		return _err("未知战术卡")
+	var cname: String = str((cards[card_id] as Dictionary).get("name", card_id))
+	if state.equipped_cards.has(card_id):
+		state.equipped_cards.erase(card_id)
+		return _ok("已卸下战术卡《%s》" % cname)
+	var cap: int = max_card_slots(state)
+	if state.equipped_cards.size() >= cap:
+		return _err("战术卡槽已满（上限 %d 张，升级团部窑洞/教导队 Lv2 可扩容）" % cap)
+	if int(state.tactical_cards_stock.get(card_id, 0)) <= 0:
+		return _err("库房无《%s》库存，请先消耗资源筹备" % cname)
+	state.equipped_cards.append(card_id)
+	return _ok("已携带战术卡《%s》出战" % cname)
 
 
 static func upgrade_facility(state: CampaignState, fid: String) -> Dictionary:
@@ -356,6 +448,13 @@ static func build_battle_context(state: CampaignState, selected_ids: Array[Strin
 	var ctx: BaseSupportContext = BaseSupportContext.new()
 	ctx.alert_modifier = state.next_alert_modifier
 	ctx.starving = state.starving
+	ctx.hq_cp_max = max_hq_cp(state)
+	var card_cap: int = max_card_slots(state)
+	for cid: String in state.equipped_cards:
+		if ctx.tactical_cards.size() >= card_cap:
+			break
+		if int(state.tactical_cards_stock.get(cid, 0)) > 0:
+			ctx.tactical_cards.append(cid)
 	var cap: int = max_deploy_count(state)
 	var added: int = 0
 	for uid: String in selected_ids:
@@ -520,6 +619,49 @@ static func apply_battle_settlement(state: CampaignState, report: BattleSettleme
 		state.starving = true
 		summary_notes.append("【缺粮告警】本旬口粮缺口 %d 担，下一战全团开局将陷入饥疲压制！" % (upkeep - cur_grain))
 
+	# M4.3 结算团部战术卡：已使用卡扣减库存；未使用实体物资卡保留，非实体卡退还 50% 声望并卸下
+	var cards_meta: Dictionary = tactical_cards_data()
+	var used_counts: Dictionary = {}
+	for ucid: String in report.cards_used:
+		used_counts[ucid] = int(used_counts.get(ucid, 0)) + 1
+	var kept_equipped: Array[String] = []
+	for ecid: String in state.equipped_cards:
+		var cdef: Dictionary = cards_meta.get(ecid, {})
+		var cur_stk: int = int(state.tactical_cards_stock.get(ecid, 0))
+		if int(used_counts.get(ecid, 0)) > 0:
+			used_counts[ecid] = int(used_counts[ecid]) - 1
+			var rem_stk: int = maxi(0, cur_stk - 1)
+			if rem_stk <= 0:
+				state.tactical_cards_stock.erase(ecid)
+			else:
+				state.tactical_cards_stock[ecid] = rem_stk
+			summary_notes.append("战术卡《%s》已消耗" % str(cdef.get("name", ecid)))
+		elif bool(cdef.get("physical", true)):
+			if cur_stk > 0:
+				kept_equipped.append(ecid)
+		else:
+			# 非实体情报/动员卡未动用：移除库存并返还 50% 声望
+			var rem2: int = maxi(0, cur_stk - 1)
+			if rem2 <= 0:
+				state.tactical_cards_stock.erase(ecid)
+			else:
+				state.tactical_cards_stock[ecid] = rem2
+			var pc: int = int((cdef.get("cost", {}) as Dictionary).get("prestige", 0))
+			if pc > 0:
+				state.add_resource("prestige", ceili(float(pc) * 0.5))
+	state.equipped_cards = kept_equipped
+
 	state.turn_xun += 1
+
+	# M4.2 教导队结业结算：到期的稀缺特种兵直接入库
+	var still_training: Array[Dictionary] = []
+	for tr_item: Dictionary in state.academy_queue:
+		if int(tr_item.get("ready_xun", 999)) <= state.turn_xun:
+			state.add_item(str(tr_item.get("item_id", "eng_kit")), 1)
+			summary_notes.append("【教导队结业】稀缺 %s 已入军械库，可前往操练场编配！" % str(tr_item.get("name", "特种兵")))
+		else:
+			still_training.append(tr_item)
+	state.academy_queue = still_training
+
 	state.refresh_mission_board()
 	return _ok("第 %d 旬整备开始" % state.turn_xun, {"upkeep": upkeep, "starving": state.starving, "notes": summary_notes})

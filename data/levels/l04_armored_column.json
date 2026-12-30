@@ -1,0 +1,92 @@
+{
+	"id": "l04_armored_column",
+	"name": "大地图：伏击日军装甲纵队与村镇营救（22×14）",
+	"briefing": "民国二十八年冬，晋西北主力纵横 22×14 宽阔战区！日军出动九四式轻战车（豆丁坦克，装甲 2）与九三式装甲汽车护送九二式步兵炮沿中轴公路东进。北侧深沟高粱地适合主力隐蔽穿插与双山口转移；南侧土坯村镇内囤有大批医药与情报，东段高地炮楼扼守要冲。务必善用侧背降甲、稀缺[AT]反甲组、绊发破甲雷与团部战术卡，截杀铁王八、夺炮撤离！",
+	"width": 22,
+	"height": 14,
+	"coords": "odd-r offset [col,row]; row 0 = 北; col 0 = 西",
+	"terrain": [
+		"HHLWWSSLLGLHHWLLGGSSHH",
+		"HLLGSSLLGGVVHLLGGSSVHL",
+		"WLGGSLSGGSVLLLLGGSVVLL",
+		"SLGSSGGSGLLWLSGGSGGLLS",
+		"SLSGGSGGSSLWHLGGSSGLLH",
+		"LLSGSGSGGLLHHLGGSGGHHL",
+		"LLGGSSGGLLHHLLSSGLLHBH",
+		"RRRRRRRRRRRRRRLLRRRRRR",
+		"LLSVVLLSRRRRRRRRRRLLSL",
+		"SLLVLLSLLSHLSLLVVLLSSL",
+		"LLVVVLLSSLLHHLLVVVLLSS",
+		"LWWLLSSLLLLLSSLLGGLLSS",
+		"HWWLLGGSSLLHHLLGGSSLLH",
+		"HHWWLLSSLLLLSSLLWWLLHH"
+	],
+	"elevation_overrides": [
+		{"at": [19, 6], "elevation": 1, "note": "东段高地砖石炮楼俯瞰公路"},
+		{"at": [11, 5], "elevation": 1, "note": "中段北侧黄土制高点"}
+	],
+	"player_deploy": [
+		[6, 5], [8, 5], [10, 5], [7, 4],
+		[9, 4], [11, 5], [5, 5], [12, 5]
+	],
+	"deploy_note": "北侧 22×14 纵深暗沟高粱设伏带，支持最多 5 个连队展开",
+	"extraction": [
+		[0, 0], [1, 0], [2, 0], [0, 1], [1, 1],
+		[19, 0], [20, 0], [21, 0], [20, 1], [21, 1]
+	],
+	"turn_limit": 16,
+	"convoy_speed": 4,
+	"reinforcement": {
+		"base_round": 9,
+		"warn_ahead": 3,
+		"min_warn_ahead": 2,
+		"earliest_round": 6,
+		"thresholds": [5, 9, 13],
+		"entry": [[21, 7], [21, 8], [20, 7]],
+		"composition": ["jp_motor_squad", "jp_armored_car"]
+	},
+	"enemies": [
+		{"id": "armored_vanguard", "template": "jp_armored_car", "at": [4, 7], "role": "convoy", "facing": 0},
+		{"id": "tankette_lead", "template": "jp_tankette", "at": [3, 7], "role": "convoy", "facing": 0},
+		{"id": "truck_gun", "template": "jp_truck_gun", "at": [2, 7], "role": "convoy", "facing": 0},
+		{"id": "truck_supply", "template": "jp_truck_supply", "at": [1, 7], "role": "convoy", "facing": 0},
+		{"id": "escort_north", "template": "jp_escort_squad", "at": [5, 6], "role": "escort"},
+		{"id": "escort_south", "template": "jp_escort_squad", "at": [4, 8], "role": "escort"},
+		{"id": "village_garrison", "template": "jp_escort_squad", "at": [15, 10], "role": "escort"},
+		{"id": "east_blockhouse", "template": "jp_blockhouse", "at": [19, 6], "role": "static", "facing": 3}
+	],
+	"convoy_route": [
+		[1, 7], [2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7], [8, 7], [9, 7], [10, 7], [11, 7], [12, 7], [13, 7],
+		[13, 8], [14, 8], [15, 8], [16, 8], [17, 8], [17, 7], [18, 7], [19, 7], [20, 7], [21, 7]
+	],
+	"loot": [
+		{"item": "medicine", "at": [4, 10]},
+		{"item": "medicine", "at": [16, 10]},
+		{"item": "field_map", "at": [11, 2]},
+		{"item": "light_arms", "at": [15, 9]}
+	],
+	"objectives": [
+		{
+			"id": "capture_gun",
+			"kind": "primary",
+			"label": "击毁装甲护送纵队，缴获九二式步兵炮并拖入北侧任一撤离山口",
+			"source": "truck_gun",
+			"asset": "type92_gun",
+			"count": 1
+		},
+		{
+			"id": "destroy_tankette",
+			"kind": "secondary",
+			"label": "击毁日军九四式豆丁坦克（装甲 2，需侧背降甲/反甲组/集束手榴弹/绊发雷）",
+			"target": "tankette_lead",
+			"drop": "light_arms"
+		},
+		{
+			"id": "destroy_east_bh",
+			"kind": "secondary",
+			"label": "拔除东段高地砖石炮楼，缴获日军密码本",
+			"target": "east_blockhouse",
+			"drop": "codebook"
+		}
+	]
+}

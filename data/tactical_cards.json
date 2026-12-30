@@ -1,0 +1,61 @@
+{
+	"schema_version": 1,
+	"cards": {
+		"charge_bugle": {
+			"name": "吹响冲锋号",
+			"target": "global",
+			"physical": false,
+			"cost": {"prestige": 15},
+			"desc": "本回合全团突击/白刃（melee/ambush）享 +1 偏移，并立即清除全团各 1 格压制。"
+		},
+		"local_guide": {
+			"name": "老乡带路",
+			"target": "friendly_unit",
+			"physical": false,
+			"cost": {"grain": 4, "prestige": 8},
+			"desc": "指定 1 连本回合穿行暗沟/高地/高粱地 AP 消耗减半且本回合额外 +2 AP（敌后穿插神卡）。"
+		},
+		"commissar_rally": {
+			"name": "政委督战",
+			"target": "friendly_unit",
+			"physical": false,
+			"cost": {"prestige": 12},
+			"desc": "立即解除指定连队的「钉死」状态，并恢复 2 个被压制步数。"
+		},
+		"bundle_grenade": {
+			"name": "集束手榴弹",
+			"target": "friendly_unit",
+			"physical": true,
+			"cost": {"steel": 3, "ammo": 2},
+			"desc": "实体物资卡（未用退库）：赋予指定连队下一次攻击 anti_tank +2 且无视地形/工事掩体，专克日军豆丁坦克与炮楼！"
+		},
+		"guerrilla_delay": {
+			"name": "游击袭扰",
+			"target": "global",
+			"physical": false,
+			"cost": {"grain": 3, "ammo": 2},
+			"desc": "派民兵袭扰日军后方交通线，使本局日军东端摩托化增援倒计时推迟 +2 回合！"
+		},
+		"militia_sabotage": {
+			"name": "民兵破交",
+			"target": "road_hex",
+			"physical": true,
+			"cost": {"manpower": 2, "steel": 2},
+			"desc": "实体物资卡（未用退库）：立即将任意 1 格无敌军占领的公路破坏为被毁公路（R_BROKEN），截停日军装甲与运输纵队。"
+		},
+		"stretcher_team": {
+			"name": "战地担架队",
+			"target": "friendly_unit",
+			"physical": true,
+			"cost": {"medicine": 2},
+			"desc": "实体物资卡（未用退库）：为指定受损连队紧急抢救回 1 个本局新损步数（不超过开局步数，保住老兵建制）。"
+		},
+		"inside_intel": {
+			"name": "内线情报",
+			"target": "global",
+			"physical": false,
+			"cost": {"prestige": 18},
+			"desc": "启用敌后内线密报：本局警戒度 -2，并标记所有活跃敌军弱点（下次受击享 +1 情报破绽偏移）。"
+		}
+	}
+}

@@ -8,6 +8,8 @@ var units: Array[UnitLoadout] = []
 var supplies: Dictionary = {}
 var alert_modifier: int = 0
 var starving: bool = false      # M3 根据地缺粮标记：开局全团挂 1 步压制惩罚
+var tactical_cards: Array[String] = []  # M4.3 战前筹备带入本局的一次性团部战术卡
+var hq_cp_max: int = 1          # M4.5 团部每回合指挥点上限（Lv1=1, Lv2=2, 教导队Lv2=3）
 
 
 ## M1 默认：四个单位 + 程序化连长（CommanderGenerator 由 content 提供；缺失时用占位连长）
@@ -40,7 +42,7 @@ func to_dict() -> Dictionary:
 	var arr: Array = []
 	for u: UnitLoadout in units:
 		arr.append(u.to_dict())
-	return {"units": arr, "supplies": supplies.duplicate(true), "alert_modifier": alert_modifier, "starving": starving}
+	return {"units": arr, "supplies": supplies.duplicate(true), "alert_modifier": alert_modifier, "starving": starving, "tactical_cards": tactical_cards.duplicate(), "hq_cp_max": hq_cp_max}
 
 
 static func from_dict(d: Dictionary) -> BaseSupportContext:
@@ -54,4 +56,8 @@ static func from_dict(d: Dictionary) -> BaseSupportContext:
 	ctx.supplies = (s as Dictionary).duplicate(true) if s is Dictionary else {}
 	ctx.alert_modifier = int(d.get("alert_modifier", 0))
 	ctx.starving = bool(d.get("starving", false))
+	ctx.tactical_cards.clear()
+	for tc_v: Variant in d.get("tactical_cards", []):
+		ctx.tactical_cards.append(str(tc_v))
+	ctx.hq_cp_max = maxi(1, int(d.get("hq_cp_max", 1)))
 	return ctx

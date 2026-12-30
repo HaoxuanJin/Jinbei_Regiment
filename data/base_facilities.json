@@ -59,14 +59,17 @@
 		},
 		"academy": {
 			"name": "教导队",
-			"role": "连长培养 · 战术词条训练（M4 解锁）",
-			"m3_active": false,
-			"initial_level": 0,
+			"role": "稀缺特种兵集训（工兵/反甲组）· 团部战术卡扩容",
+			"m3_active": true,
+			"initial_level": 1,
 			"max_level": 2,
 			"levels": {
-				"0": {"desc": "待建（M4 开放）：用于连长升级、学习/洗练战术词条与老兵带新兵。"}
+				"1": {"desc": "开放脱产集训：每旬可耗高额钢铁与声望集训 1 枚极稀缺的 [E] 工兵爆破手或 [AT] 战防枪反甲组（历时 1 旬结业入库）。", "training_discount": 0, "card_slot_bonus": 0},
+				"2": {"desc": "扩建抗大教导分队：特种兵集训钢铁/声望消耗 -20%，且团部战术卡携带上限额外 +1 槽！", "training_discount": 20, "card_slot_bonus": 1}
 			},
-			"upgrade_costs": {}
+			"upgrade_costs": {
+				"2": {"steel": 12, "grain": 10, "prestige": 75}
+			}
 		},
 		"coop": {
 			"name": "根据地合作社",
